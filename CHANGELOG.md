@@ -2,13 +2,6 @@
 
 All notable changes to Kalmor are documented here.
 
-## [1.0.4] — 2026-12-07
-
-### Fixed & Added
-- **ColorSync-preserving display gamma engine.** Software brightness, contrast, and warmth now transform the display's calibrated 256-entry ColorSync ICC LUT instead of replacing it with a flat linear ramp — preventing washed-out contrast. Built-in displays no longer touch gamma when changing brightness.
-- **More display controls.** Every display card now includes a **Contrast** slider (hardware DDC `0x12` or ColorSync-preserving software contrast), a 1-click **Reset Colors (`↺`)** button (`CGDisplayRestoreColorSyncSettings()`), and an expandable **More** section with **Warmth / Night Tint** and DDC **Input Source** switching (`HDMI 1`, `HDMI 2`, `DP 1`, `USB-C`).
-- **Polished DMG installer.** Custom Retina `@2x` background artwork, pixel-centered icons, and off-canvas hidden files.
-
 ## [Unreleased]
 
 ### Changed
@@ -18,7 +11,15 @@ All notable changes to Kalmor are documented here.
   - The Guard tab opens with a master **Space & Focus Guard** card.
   - Recent events get verdict chips.
   - The footer holds Diagnostics & Logs, Setup and Quit ⌘Q.
+  - The popover is 372 pt wide and fits its content up to 540 pt. Switching tabs no longer makes the header jump, and the popover no longer opens above the menu bar.
 - README: new banner (light and dark), a 32-second demo GIF/MP4, popover screens, the clipboard panel and the HUDs.
+
+## [1.0.4] — 2026-12-07
+
+### Fixed & Added
+- **ColorSync-preserving display gamma engine.** Software brightness, contrast, and warmth now transform the display's calibrated 256-entry ColorSync ICC LUT instead of replacing it with a flat linear ramp — preventing washed-out contrast. Built-in displays no longer touch gamma when changing brightness.
+- **More display controls.** Every display card now includes a **Contrast** slider (hardware DDC `0x12` or ColorSync-preserving software contrast), a 1-click **Reset Colors (`↺`)** button (`CGDisplayRestoreColorSyncSettings()`), and an expandable **More** section with **Warmth / Night Tint** and DDC **Input Source** switching (`HDMI 1`, `HDMI 2`, `DP 1`, `USB-C`).
+- **Polished DMG installer.** Custom Retina `@2x` background artwork, pixel-centered icons, and off-canvas hidden files.
 
 ## [1.0.3] — 2026-12-07
 
