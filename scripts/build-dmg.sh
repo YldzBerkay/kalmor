@@ -122,14 +122,23 @@ tell application "Finder"
     set current view of container window to icon view
     set toolbar visible of container window to false
     set statusbar visible of container window to false
-    set the bounds of container window to {200, 120, 800, 500}
+    set the bounds of container window to {200, 120, 800, 528}
     set viewOptions to the icon view options of container window
     set arrangement of viewOptions to not arranged
     set icon size of viewOptions to 104
     set text size of viewOptions to 13
     set background picture of viewOptions to file ".background:background.png"
-    set position of item "Kalmor.app" of container window to {165, 196}
-    set position of item "Applications" of container window to {435, 196}
+    set position of item "Kalmor.app" of container window to {165, 174}
+    set position of item "Applications" of container window to {435, 174}
+    try
+      set position of item ".background" of container window to {1200, 1200}
+    end try
+    try
+      set position of item ".fseventsd" of container window to {1200, 1200}
+    end try
+    try
+      set position of item ".VolumeIcon.icns" of container window to {1200, 1200}
+    end try
     close
     open
     update without registering applications
@@ -140,6 +149,7 @@ end tell
 EOF
 fi
 
+rm -rf "$MOUNT_DIR/.fseventsd" 2>/dev/null || true
 sync
 hdiutil detach "$DEVICE" >/dev/null
 
