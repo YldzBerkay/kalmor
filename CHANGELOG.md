@@ -2,6 +2,12 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.8] — 2026-12-08
+
+### Fixed
+- **Apps that open on their own no longer slide you to another Space.** When a background app launched by itself (seen with Word and Pages), Kalmor blocked its focus but couldn't hide it, because an app that is still starting up ignores the request. Its first window then opened on another Space and macOS moved you there for a few seconds. Kalmor now keeps hiding such an app during its first 2.5 seconds, and stops as soon as you switch to it yourself.
+- **A deaf input monitor is caught sooner.** The check from 1.0.7 now counts scrolling as well as clicks and keys, and runs every 2 seconds instead of only when a decision is needed, so the monitor is rebuilt right away.
+
 ## [1.0.7] — 2026-12-08
 
 ### Fixed
