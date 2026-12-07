@@ -2,6 +2,11 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.7] — 2026-12-08
+
+### Fixed
+- **The guard no longer fights your own clicks after macOS mutes its input monitor.** macOS can switch off Kalmor's input monitor during secure input (for example while you type a password), and the monitor sometimes came back unable to hear clicks or keys. Every app switch then looked automatic, so Kalmor kept pulling you back to the previous app: Finder, Chrome and others dropped behind it the moment you clicked them. Kalmor now compares its monitor against macOS's own record of your last click and keypress. If the monitor misses your input, Kalmor stops blocking anything and rebuilds the monitor. Diagnostics now shows the Event Tap as failing while this happens.
+
 ## [1.0.6] — 2026-12-07
 
 ### Fixed
