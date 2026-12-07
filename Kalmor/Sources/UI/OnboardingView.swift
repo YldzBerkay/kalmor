@@ -101,17 +101,22 @@ struct OnboardingView: View {
 
     private var shortcutText: String {
         guard let s = shortcuts else { return "" }
-        var parts: [String] = []
+        if s.allGood {
+            return L10n.t("İstenmeyen masaüstü geçişlerinde anında geri dönmek için kullanılır. Tümü hazır.",
+                          en: "Used as a reliable fallback to return to your previous Space. All set.")
+        }
+        var items: [String] = []
         if !s.arrowsEnabled {
-            parts.append(L10n.t("“Bir alan sola/sağa git” kısayollarını açın.", en: "Enable “Move left/right a space”."))
+            items.append(L10n.t("“Sol/Sağ alana geç” (⌃← / ⌃→)", en: "“Move left/right a space” (⌃← / ⌃→)"))
         }
         if s.desktopShortcutsEnabled < min(s.desktopsNeeded, 16) {
-            parts.append(L10n.t("“Masaüstü 1…\(min(s.desktopsNeeded, 16)) geçişi” kısayollarını açın (\(s.desktopShortcutsEnabled) aktif).",
-                                en: "Enable “Switch to Desktop 1…\(min(s.desktopsNeeded, 16))” (\(s.desktopShortcutsEnabled) active)."))
+            let need = min(s.desktopsNeeded, 16)
+            items.append(L10n.t("“Masaüstü 1…\(need) geçişi” (⌃1…, şu an \(s.desktopShortcutsEnabled) aktif)",
+                                en: "“Switch to Desktop 1…\(need)” (⌃1…, \(s.desktopShortcutsEnabled) active)"))
         }
-        let base = L10n.t("İstenmeyen masaüstü geçişlerinde anında geri dönmek için kullanılır.",
-                          en: "Used as a reliable fallback to return to your previous Space.")
-        return parts.isEmpty ? base + " " + L10n.t("Tümü hazır.", en: "All set.") : base + " " + parts.joined(separator: " ")
+        let path = L10n.t("Klavye Kısayolları… › Mission Control › ▸ okunu genişletin ve işaretleyin: ",
+                          en: "Keyboard Shortcuts… › Mission Control › expand ▸ and check: ")
+        return path + items.joined(separator: " + ")
     }
 
     private func refresh() {

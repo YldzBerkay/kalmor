@@ -35,9 +35,9 @@ struct ClipboardItem: Codable, Identifiable, Equatable {
     var singleLinePreview: String {
         if kind == .image {
             if let w = imageWidth, let h = imageHeight {
-                return "Görsel · \(w)×\(h)"
+                return L10n.t("Görsel · \(w)×\(h)", en: "Image · \(w)×\(h)")
             }
-            return "Görsel"
+            return L10n.t("Görsel", en: "Image")
         }
         return text
             .replacingOccurrences(of: "\r\n", with: " ")
@@ -209,7 +209,7 @@ final class ClipboardManager: ObservableObject {
             let filename = "\(id.uuidString).png"
             let url = imagesDir.appendingPathComponent(filename)
             if (try? imgData.png.write(to: url)) != nil {
-                let item = ClipboardItem(id: id, kind: .image, text: "Görsel \(imgData.width)x\(imgData.height)",
+                let item = ClipboardItem(id: id, kind: .image, text: L10n.t("Görsel \(imgData.width)x\(imgData.height)", en: "Image \(imgData.width)x\(imgData.height)"),
                                          imageFilename: filename, imageWidth: imgData.width, imageHeight: imgData.height,
                                          date: Date(), sourceApp: source, isPinned: false)
                 items.insert(item, at: 0)

@@ -41,6 +41,9 @@ struct AppListView: View {
         .padding(18)
         .frame(width: 680, height: 550)
         .onAppear { launchAtLogin = LaunchAtLogin.isEnabled }
+        .onChange(of: settings.appLanguage) { _, _ in
+            NSApp.keyWindow?.title = L10n.t("Kalmor — Özelleştir & Ayarlar", en: "Kalmor — Settings & Customize")
+        }
         .onDisappear { stopRecording() }
     }
 

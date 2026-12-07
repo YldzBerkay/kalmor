@@ -196,13 +196,14 @@ struct MenuBarPopoverView: View {
                 .padding(.vertical, 4.5)
             }
             .buttonStyle(HoverPillButtonStyle(isActive: controller.isPaused, restingFill: true, cornerRadius: 12))
-            .help("Korumayı 30 sn duraklat / devam et (\(GlobalHotKey.defaultDisplay))")
+            .help(L10n.t("Korumayı 30 sn duraklat / devam et (\(GlobalHotKey.defaultDisplay))",
+                         en: "Pause / resume protection for 30s (\(GlobalHotKey.defaultDisplay))"))
 
             Toggle("", isOn: $settings.protectionEnabled)
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .labelsHidden()
-                .help("Masaüstü & odak korumasını aç / kapat")
+                .help(L10n.t("Masaüstü & odak korumasını aç / kapat", en: "Toggle Space & focus protection"))
         }
     }
 
@@ -283,19 +284,22 @@ struct MenuBarPopoverView: View {
             VStack(spacing: 6) {
                 if missingPerms {
                     warningBanner(icon: "exclamationmark.triangle.fill", color: .red,
-                                  title: "Erişilebilirlik veya Giriş izni eksik", actionTitle: "Ayarla") {
+                                  title: L10n.t("Erişilebilirlik veya Giriş izni eksik", en: "Accessibility or Input permission missing"),
+                                  actionTitle: L10n.t("Ayarla", en: "Setup")) {
                         onClose(); onOpenSetup()
                     }
                 }
                 if missingShortcuts {
                     warningBanner(icon: "keyboard", color: .orange,
-                                  title: "Mission Control kısayolları eksik", actionTitle: "Kurulum") {
+                                  title: L10n.t("Mission Control kısayolları eksik", en: "Mission Control shortcuts missing"),
+                                  actionTitle: L10n.t("Nasıl açılır", en: "How to enable")) {
                         onClose(); onOpenSetup()
                     }
                 }
                 if autoRearrange {
                     warningBanner(icon: "arrow.left.arrow.right", color: .orange,
-                                  title: "Masaüstlerini otomatik düzenleme açık", actionTitle: "Kapat") {
+                                  title: L10n.t("Masaüstlerini otomatik düzenleme açık", en: "Auto-rearrange Spaces is on"),
+                                  actionTitle: L10n.t("Kapat", en: "Turn off")) {
                         onClose(); Permissions.openDesktopAndDockSettings()
                     }
                 }
@@ -545,11 +549,11 @@ struct MenuBarPopoverView: View {
                             .frame(width: 26, height: 26)
                     }
                     .buttonStyle(HoverPillButtonStyle(restingFill: true, cornerRadius: 13))
-                    .help("Bağlı ekranları yeniden tara")
+                    .help(L10n.t("Bağlı ekranları yeniden tara", en: "Rescan connected displays"))
                 }
 
                 if monitorManager.displays.isEmpty {
-                    Text("Ekran bulunamadı")
+                    Text(L10n.t("Ekran bulunamadı", en: "No displays found"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
@@ -972,7 +976,7 @@ struct MenuBarPopoverView: View {
                 Spacer()
                 if settings.filterMode == .protectAllExceptListed,
                    let last = controller.lastTrigger, let id = last.bundleID, settings.isProtected(against: id) {
-                    Button("“\(last.name)” İzin Ver") {
+                    Button(L10n.t("“\(last.name)” İzin Ver", en: "Allow “\(last.name)”")) {
                         settings.addListed(id)
                     }
                     .font(.system(size: 11, weight: .medium))
@@ -981,7 +985,7 @@ struct MenuBarPopoverView: View {
                     .buttonStyle(HoverPillButtonStyle(isActive: true, cornerRadius: 10))
                 }
                 if controller.recentEvents.count > 4 {
-                    Button(showAllEvents ? "Daralt" : "Tümü (\(controller.recentEvents.count))") {
+                    Button(showAllEvents ? L10n.t("Daralt", en: "Less") : L10n.t("Tümü (\(controller.recentEvents.count))", en: "All (\(controller.recentEvents.count))")) {
                         withAnimation(.easeInOut(duration: 0.15)) { showAllEvents.toggle() }
                     }
                     .font(.system(size: 11, weight: .medium))
@@ -1064,12 +1068,12 @@ struct MenuBarPopoverView: View {
 
     private var diagnosticsBody: some View {
         VStack(alignment: .leading, spacing: 5) {
-            diagLine("Erişilebilirlik", ok: Permissions.accessibility)
-            diagLine("Giriş İzleme", ok: Permissions.inputMonitoring)
+            diagLine(L10n.t("Erişilebilirlik", en: "Accessibility"), ok: Permissions.accessibility)
+            diagLine(L10n.t("Giriş İzleme", en: "Input Monitoring"), ok: Permissions.inputMonitoring)
             diagLine("Event Tap", ok: controller.input.isRunning)
-            diagLine("Masaüstü API", ok: CGSPrivate.shared.isCoreHealthy)
-            diagLine("Dahili Ekran Parlaklık", ok: DisplayServicesPrivate.shared.isDisplayServicesAvailable)
-            diagLine("Harici Monitör (DDC)", ok: DisplayServicesPrivate.shared.isArm64DDCAvailable)
+            diagLine(L10n.t("Masaüstü API", en: "Spaces API"), ok: CGSPrivate.shared.isCoreHealthy)
+            diagLine(L10n.t("Dahili Ekran Parlaklık", en: "Built-in Display Brightness"), ok: DisplayServicesPrivate.shared.isDisplayServicesAvailable)
+            diagLine(L10n.t("Harici Monitör (DDC)", en: "External Monitor (DDC)"), ok: DisplayServicesPrivate.shared.isArm64DDCAvailable)
             Divider().opacity(0.35).padding(.vertical, 2)
             Text(controller.focusGuard.statusText)
                 .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
@@ -1082,7 +1086,7 @@ struct MenuBarPopoverView: View {
                 copiedLogCmd = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedLogCmd = false }
             } label: {
-                Label(copiedLogCmd ? "Kopyalandı!" : "Log Komutunu Kopyala",
+                Label(copiedLogCmd ? L10n.t("Kopyalandı!", en: "Copied!") : L10n.t("Log Komutunu Kopyala", en: "Copy Log Command"),
                       systemImage: copiedLogCmd ? "checkmark" : "doc.on.doc")
                     .font(.system(size: 11.5, weight: .medium))
             }
@@ -1101,7 +1105,7 @@ struct MenuBarPopoverView: View {
                 Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill")
                     .font(.system(size: 11))
                     .foregroundStyle(ok ? Color.green : Color.red)
-                Text(ok ? "Hazır" : "Eksik")
+                Text(ok ? L10n.t("Hazır", en: "Ready") : L10n.t("Eksik", en: "Missing"))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(ok ? Color.secondary : Color.red)
             }
@@ -1163,7 +1167,7 @@ struct MenuBarPopoverView: View {
             }
             .buttonStyle(HoverPillButtonStyle(isDestructive: true, cornerRadius: 7))
             .keyboardShortcut("q", modifiers: .command)
-            .help("Kalmor'dan çık (⌘Q)")
+            .help(L10n.t("Kalmor'dan çık (⌘Q)", en: "Quit Kalmor (⌘Q)"))
         }
     }
 
@@ -1477,7 +1481,7 @@ private struct ControlCenterSlider: View {
                         .frame(width: 26, height: 26)
                 }
                 .buttonStyle(HoverPillButtonStyle(restingFill: true, cornerRadius: 13))
-                .help("Sesi kapat / aç")
+                .help(L10n.t("Sesi kapat / aç", en: "Mute / unmute"))
             }
 
             GeometryReader { geo in

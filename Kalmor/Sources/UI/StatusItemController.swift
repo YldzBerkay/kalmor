@@ -45,15 +45,15 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         let symbol: String
         let tip: String
         if !settings.protectionEnabled {
-            symbol = "rectangle.stack"; tip = "Kalmor: Koruma kapalı"
+            symbol = "rectangle.stack"; tip = L10n.t("Kalmor: Koruma kapalı", en: "Kalmor: Protection off")
         } else if controller.isPaused {
-            symbol = "pause.rectangle"; tip = "Kalmor: Duraklatıldı"
+            symbol = "pause.rectangle"; tip = L10n.t("Kalmor: Duraklatıldı", en: "Kalmor: Paused")
         } else if !Permissions.allGranted {
-            symbol = "exclamationmark.triangle"; tip = "Kalmor: İzin gerekiyor"
+            symbol = "exclamationmark.triangle"; tip = L10n.t("Kalmor: İzin gerekiyor", en: "Kalmor: Permission needed")
         } else if settings.logOnly {
-            symbol = "eye"; tip = "Kalmor: Sadece kayıt"
+            symbol = "eye"; tip = L10n.t("Kalmor: Sadece kayıt", en: "Kalmor: Log only")
         } else {
-            symbol = "lock.rectangle.stack"; tip = "Kalmor: Koruma aktif"
+            symbol = "lock.rectangle.stack"; tip = L10n.t("Kalmor: Koruma aktif", en: "Kalmor: Protection active")
         }
         statusItem.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip)
         statusItem.button?.toolTip = tip

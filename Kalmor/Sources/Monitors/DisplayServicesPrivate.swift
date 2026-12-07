@@ -102,13 +102,90 @@ final class DisplayServicesPrivate {
     struct AVServiceEntry {
         let service: CFTypeRef
         let location: String
+        let busKey: String?
         let productName: String?
+        let vendorID: UInt32?
+        let modelID: UInt32?
         let serialNumber: UInt32?
+    }
+
+    private struct FramebufferDisplayMeta {
+        let productName: String?
+        let vendorID: UInt32?
+        let modelID: UInt32?
+        let serialNumber: UInt32?
+    }
+
+    /// Maps Apple Silicon display bus keys (`dispext0`, `dispext1`, …) to their EDID/ProductAttributes
+    /// read from `IOMobileFramebufferShim`, since `DisplayAttributes` lives on the framebuffer sibling
+    /// rather than as an ancestor of `DCPAVServiceProxy`.
+    private func discoverFramebufferMetadataByBus() -> [String: FramebufferDisplayMeta] {
+        var map: [String: FramebufferDisplayMeta] = [:]
+        var it: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOMobileFramebufferShim"), &it) == KERN_SUCCESS else {
+            return map
+        }
+        defer { IOObjectRelease(it) }
+
+        while case let entry = IOIteratorNext(it), entry != 0 {
+            defer { IOObjectRelease(entry) }
+            var parent: io_registry_entry_t = 0
+            guard IORegistryEntryGetParentEntry(entry, kIOServicePlane, &parent) == KERN_SUCCESS else { continue }
+            defer { IOObjectRelease(parent) }
+
+            var nameBuf = [CChar](repeating: 0, count: 128)
+            IORegistryEntryGetName(parent, &nameBuf)
+            let rawParent = String(cString: nameBuf)
+            let busKey = rawParent.split(separator: "@").first.map(String.init) ?? rawParent
+            guard busKey.hasPrefix("dispext") else { continue }
+
+            guard let attrs = IORegistryEntryCreateCFProperty(entry, "DisplayAttributes" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any],
+                  let prod = attrs["ProductAttributes"] as? [String: Any], !prod.isEmpty else {
+                continue
+            }
+
+            let productName = prod["ProductName"] as? String
+            let vendorID = (prod["LegacyManufacturerID"] as? NSNumber)?.uint32Value
+            let rawModel = (prod["ProductID"] as? NSNumber)?.uint64Value
+            let modelID = rawModel.map { UInt32($0 & 0xFFFF) }
+            let serialNumber = (prod["SerialNumber"] as? NSNumber)?.uint32Value
+
+            map[busKey] = FramebufferDisplayMeta(
+                productName: productName,
+                vendorID: vendorID,
+                modelID: modelID,
+                serialNumber: serialNumber
+            )
+        }
+        return map
+    }
+
+    /// Extracts the display bus key (`dispext0`, `dispext1`, …) from a `DCPAVServiceProxy` ancestor chain.
+    private func busKeyForAVService(_ entry: io_registry_entry_t) -> String? {
+        var cur = entry
+        var owned: [io_registry_entry_t] = []
+        defer { owned.forEach { IOObjectRelease($0) } }
+
+        for _ in 0..<8 {
+            var parent: io_registry_entry_t = 0
+            guard IORegistryEntryGetParentEntry(cur, kIOServicePlane, &parent) == KERN_SUCCESS else { break }
+            owned.append(parent)
+            var nameBuf = [CChar](repeating: 0, count: 128)
+            IORegistryEntryGetName(parent, &nameBuf)
+            let name = String(cString: nameBuf)
+            let token = name.split(whereSeparator: { $0 == ":" || $0 == "@" }).first.map(String.init) ?? name
+            if token.hasPrefix("dispext") { return token }
+            if token.hasPrefix("dcpext") { return token.replacingOccurrences(of: "dcpext", with: "dispext") }
+            cur = parent
+        }
+        return nil
     }
 
     /// Discovers external Apple Silicon `DCPAVServiceProxy` entries in the IOKit registry.
     func discoverExternalAVServices() -> [AVServiceEntry] {
         guard let createFn = _avCreateWithService else { return [] }
+        let fbMeta = discoverFramebufferMetadataByBus()
+
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("DCPAVServiceProxy"), &iterator) == KERN_SUCCESS else {
             return []
@@ -125,18 +202,33 @@ final class DisplayServicesPrivate {
 
             guard let avService = createFn(kCFAllocatorDefault, entry)?.takeRetainedValue() else { continue }
 
-            // Try to read product name / serial from parent display attributes if available.
-            var productName: String?
-            var serialNumber: UInt32?
-            if let attrs = IORegistryEntrySearchCFProperty(entry, kIOServicePlane, "DisplayAttributes" as CFString, kCFAllocatorDefault, IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents)) as? [String: Any],
+            let busKey = busKeyForAVService(entry)
+            var productName = busKey.flatMap { fbMeta[$0]?.productName }
+            var vendorID = busKey.flatMap { fbMeta[$0]?.vendorID }
+            var modelID = busKey.flatMap { fbMeta[$0]?.modelID }
+            var serialNumber = busKey.flatMap { fbMeta[$0]?.serialNumber }
+
+            // Fallback: also check parent DisplayAttributes if present on some macOS/SoC revisions.
+            if productName == nil && serialNumber == nil,
+               let attrs = IORegistryEntrySearchCFProperty(entry, kIOServicePlane, "DisplayAttributes" as CFString, kCFAllocatorDefault, IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents)) as? [String: Any],
                let prodAttrs = attrs["ProductAttributes"] as? [String: Any] {
                 productName = prodAttrs["ProductName"] as? String
-                if let sn = prodAttrs["SerialNumber"] as? NSNumber {
-                    serialNumber = sn.uint32Value
+                vendorID = vendorID ?? (prodAttrs["LegacyManufacturerID"] as? NSNumber)?.uint32Value
+                if modelID == nil, let rawModel = (prodAttrs["ProductID"] as? NSNumber)?.uint64Value {
+                    modelID = UInt32(rawModel & 0xFFFF)
                 }
+                serialNumber = serialNumber ?? (prodAttrs["SerialNumber"] as? NSNumber)?.uint32Value
             }
 
-            results.append(AVServiceEntry(service: avService, location: location, productName: productName, serialNumber: serialNumber))
+            results.append(AVServiceEntry(
+                service: avService,
+                location: location,
+                busKey: busKey,
+                productName: productName,
+                vendorID: vendorID,
+                modelID: modelID,
+                serialNumber: serialNumber
+            ))
         }
         return results
     }

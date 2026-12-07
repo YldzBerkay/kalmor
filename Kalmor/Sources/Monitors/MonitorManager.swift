@@ -83,6 +83,11 @@ final class MonitorManager: ObservableObject {
     func refresh() {
         let screens = NSScreen.screens
         let avServices = api.discoverExternalAVServices()
+        let externalCount = screens.filter { screen in
+            guard let num = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
+            let id = CGDirectDisplayID(num.uint32Value)
+            return !api.canChangeNativeBrightness(id)
+        }.count
         var usedServiceIndices = Set<Int>()
         var result: [ManagedDisplay] = []
 
@@ -91,6 +96,8 @@ final class MonitorManager: ObservableObject {
             let id = CGDirectDisplayID(num.uint32Value)
             let isBuiltin = CGDisplayIsBuiltin(id) != 0
             let serial = CGDisplaySerialNumber(id)
+            let vendor = CGDisplayVendorNumber(id)
+            let model = CGDisplayModelNumber(id)
             let name = screen.localizedName
 
             if api.canChangeNativeBrightness(id) {
@@ -100,13 +107,17 @@ final class MonitorManager: ObservableObject {
                 result.append(d)
                 Log.monitors.info("display '\(name, privacy: .public)' (#\(id)): native brightness=\(Int((cur * 100).rounded()))%")
             } else {
-                // External display: try matching a DCPAVServiceProxy for Apple Silicon DDC/CI.
-                let matchedIdx = matchAVService(serial: serial, name: name, in: avServices, excluding: usedServiceIndices)
+                // External display: match its exact DCPAVServiceProxy by serial / vendor+model / name
+                // so two displays can NEVER share or steal each other's DDC bus.
+                let matchedIdx = matchAVService(serial: serial, vendor: vendor, model: model, name: name,
+                                                in: avServices, excluding: usedServiceIndices,
+                                                allowSingleFallback: externalCount == 1 && avServices.count == 1)
                 let d = ManagedDisplay(id: id, name: name, isBuiltin: isBuiltin, serialNumber: serial,
                                        controlMode: .software, brightness: 1.0)
                 if let idx = matchedIdx {
                     usedServiceIndices.insert(idx)
                     d.avService = avServices[idx].service
+                    Log.monitors.info("display '\(name, privacy: .public)' (#\(id)): matched IOAVService bus=\(avServices[idx].busKey ?? "?", privacy: .public)")
                     probeDDC(for: d)
                 } else {
                     Log.monitors.info("display '\(name, privacy: .public)' (#\(id)): no IOAVService match → software dimming")
@@ -258,16 +269,26 @@ final class MonitorManager: ObservableObject {
         }
     }
 
-    private func matchAVService(serial: UInt32, name: String,
+    private func matchAVService(serial: UInt32, vendor: UInt32, model: UInt32, name: String,
                                 in services: [DisplayServicesPrivate.AVServiceEntry],
-                                excluding used: Set<Int>) -> Int? {
+                                excluding used: Set<Int>,
+                                allowSingleFallback: Bool) -> Int? {
         if serial != 0, let idx = services.indices.first(where: { !used.contains($0) && services[$0].serialNumber == serial }) {
+            return idx
+        }
+        if vendor != 0, model != 0,
+           let idx = services.indices.first(where: { !used.contains($0) && services[$0].vendorID == vendor && services[$0].modelID == model }) {
             return idx
         }
         if let idx = services.indices.first(where: { !used.contains($0) && services[$0].productName?.caseInsensitiveCompare(name) == .orderedSame }) {
             return idx
         }
-        return services.indices.first { !used.contains($0) }
+        // Only fall back to the sole unmatched service when there is strictly 1 external display and 1 service.
+        // With 2+ displays, blindly assigning an unmatched service would cause one display's DDC slider to control another display!
+        if allowSingleFallback {
+            return services.indices.first { !used.contains($0) }
+        }
+        return nil
     }
 
     /// Debounces rapid slider drags so I2C bus isn't flooded.

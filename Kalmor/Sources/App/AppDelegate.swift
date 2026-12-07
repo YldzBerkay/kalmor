@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UpdateChecker.shared.checkSilentlyIfNeeded()
         }
 
-        onboarding = WindowPresenter(title: "Kalmor — Kurulum") { [unowned self] in
+        onboarding = WindowPresenter(title: L10n.t("Kalmor — Kurulum", en: "Kalmor — Setup")) { [unowned self] in
             AnyView(OnboardingView(controller: controller) { [weak self] in
                 self?.settings.onboardingCompleted = true
                 self?.onboarding?.close()
@@ -53,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.statusItem?.updateIcon()
             })
         }
-        appList = WindowPresenter(title: "Kalmor — Özelleştir & Ayarlar") { [unowned self] in
+        appList = WindowPresenter(title: L10n.t("Kalmor — Özelleştir & Ayarlar", en: "Kalmor — Settings & Customize")) { [unowned self] in
             AnyView(AppListView(settings: settings))
         }
 
