@@ -78,6 +78,8 @@ final class UserInputMonitor {
     var isRunning: Bool { tap != nil }
 
     private var healthTimer: Timer?
+    /// When the current tap was installed; input from before then can't have reached it.
+    private var tapInstalledAt: TimeInterval = -.infinity
     private var lastDeafRestart: TimeInterval = -.infinity
     private var deafLogged = false
 
@@ -99,7 +101,8 @@ final class UserInputMonitor {
             .map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }
             .min() ?? .infinity
         let seen = min(timeSinceLeftClick(), timeSinceAny())
-        if sysLast < 30, seen - sysLast > 1.5 {
+        // Only input that happened after this tap was installed can prove it deaf.
+        if sysLast < 30, sysLast < now() - tapInstalledAt - 0.5, seen - sysLast > 1.5 {
             recoverDeafTap(reason: String(format: "user input %.1fs ago, tap last heard %.1fs ago", sysLast, seen))
             return false
         }
@@ -170,6 +173,7 @@ final class UserInputMonitor {
             return false
         }
         self.tap = tap
+        tapInstalledAt = now()
         runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
