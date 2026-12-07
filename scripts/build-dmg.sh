@@ -70,22 +70,82 @@ if $IS_DEVELOPER_ID; then
   [[ "$ENTITLEMENTS" != *"get-task-allow"* ]] || { echo "error: get-task-allow entitlement present (notarization would reject it)" >&2; exit 1; }
 fi
 
-rm -rf "$STAGING" "$OUT_DMG"
+RW_DMG="$BUILD_DIR/Kalmor-rw.dmg"
+BG_SRC="$ROOT_DIR/assets/dmg-background.png"
+VOL_NAME="Kalmor"
+
+rm -rf "$STAGING" "$OUT_DMG" "$RW_DMG"
 mkdir -p "$STAGING"
 
-echo "==> Staging Kalmor.app + /Applications symlink..."
+echo "==> Staging Kalmor.app + /Applications symlink + DMG artwork..."
 ditto "$APP_SRC" "$STAGING/Kalmor.app"
 ln -s /Applications "$STAGING/Applications"
 
-echo "==> Creating compressed DMG at $OUT_DMG..."
+if [[ -f "$BG_SRC" ]]; then
+  mkdir -p "$STAGING/.background"
+  cp "$BG_SRC" "$STAGING/.background/background.png"
+fi
+
+if [[ -f "$APP_SRC/Contents/Resources/AppIcon.icns" ]]; then
+  cp "$APP_SRC/Contents/Resources/AppIcon.icns" "$STAGING/.VolumeIcon.icns"
+fi
+
+echo "==> Creating temporary read-write DMG for Finder layout..."
 hdiutil create \
-  -volname "Kalmor" \
+  -volname "$VOL_NAME" \
   -srcfolder "$STAGING" \
   -ov \
-  -format UDZO \
-  "$OUT_DMG" >/dev/null
+  -format UDRW \
+  "$RW_DMG" >/dev/null
 
 rm -rf "$STAGING"
+
+MOUNT_DIR="/Volumes/$VOL_NAME"
+# Detach any stale mount with the same volume name first
+[[ -d "$MOUNT_DIR" ]] && hdiutil detach "$MOUNT_DIR" -force >/dev/null 2>&1 || true
+
+DEVICE="$(hdiutil attach -readwrite -noverify "$RW_DMG" | awk '/Apple_HFS|Apple_APFS/ {print $1; exit}')"
+sleep 1
+
+if [[ -f "$MOUNT_DIR/.VolumeIcon.icns" ]] && command -v SetFile >/dev/null 2>&1; then
+  SetFile -c icnC "$MOUNT_DIR/.VolumeIcon.icns" 2>/dev/null || true
+  SetFile -a C "$MOUNT_DIR" 2>/dev/null || true
+fi
+[[ -d "$MOUNT_DIR/.background" ]] && chflags hidden "$MOUNT_DIR/.background" 2>/dev/null || true
+
+if [[ -f "$MOUNT_DIR/.background/background.png" ]]; then
+  echo "==> Applying custom Finder window layout (.DS_Store)..."
+  osascript <<EOF || echo "warning: Finder layout AppleScript skipped (headless session?)"
+tell application "Finder"
+  tell disk "$VOL_NAME"
+    open
+    set current view of container window to icon view
+    set toolbar visible of container window to false
+    set statusbar visible of container window to false
+    set the bounds of container window to {200, 120, 800, 500}
+    set viewOptions to the icon view options of container window
+    set arrangement of viewOptions to not arranged
+    set icon size of viewOptions to 104
+    set text size of viewOptions to 13
+    set background picture of viewOptions to file ".background:background.png"
+    set position of item "Kalmor.app" of container window to {165, 196}
+    set position of item "Applications" of container window to {435, 196}
+    close
+    open
+    update without registering applications
+    delay 1
+    close
+  end tell
+end tell
+EOF
+fi
+
+sync
+hdiutil detach "$DEVICE" >/dev/null
+
+echo "==> Converting to compressed DMG at $OUT_DMG..."
+hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -o "$OUT_DMG" >/dev/null
+rm -f "$RW_DMG"
 
 if $IS_DEVELOPER_ID; then
   echo "==> Signing DMG..."
