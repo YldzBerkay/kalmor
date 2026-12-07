@@ -2,6 +2,13 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.4] — 2026-12-07
+
+### Fixed & Added
+- **ColorSync-preserving display gamma engine.** Software brightness, contrast, and warmth now transform the display's calibrated 256-entry ColorSync ICC LUT instead of replacing it with a flat linear ramp — preventing washed-out contrast. Built-in displays no longer touch gamma when changing brightness.
+- **More display controls.** Every display card now includes a **Contrast** slider (hardware DDC `0x12` or ColorSync-preserving software contrast), a 1-click **Reset Colors (`↺`)** button (`CGDisplayRestoreColorSyncSettings()`), and an expandable **More** section with **Warmth / Night Tint** and DDC **Input Source** switching (`HDMI 1`, `HDMI 2`, `DP 1`, `USB-C`).
+- **Polished DMG installer.** Custom Retina `@2x` background artwork, pixel-centered icons, and off-canvas hidden files.
+
 ## [1.0.3] — 2026-12-07
 
 ### Fixed

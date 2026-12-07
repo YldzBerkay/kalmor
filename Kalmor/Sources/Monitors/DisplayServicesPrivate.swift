@@ -70,33 +70,87 @@ final class DisplayServicesPrivate {
         return fn(displayID, clamped) == 0
     }
 
-    // MARK: - Software Gamma Dimming (Fallback / Sub-zero Dimming)
+    // MARK: - ColorSync-Preserving Software Gamma, Contrast & Warmth
 
-    /// Scales display RGB gamma linearly in [0.15, 1.0] (never completely pitches black unless 0.05).
-    @discardableResult
-    func setSoftwareGamma(_ displayID: CGDirectDisplayID, factor: Float) -> Bool {
-        let clamped = max(0.05, min(1.0, factor))
-        if clamped >= 0.999 {
-            // Reset to identity / system gamma for this display.
-            var red: [CGGammaValue] = [0, 1]
-            var green: [CGGammaValue] = [0, 1]
-            var blue: [CGGammaValue] = [0, 1]
-            return CGSetDisplayTransferByTable(displayID, 2, &red, &green, &blue) == .success
+    private struct GammaTable {
+        let red: [CGGammaValue]
+        let green: [CGGammaValue]
+        let blue: [CGGammaValue]
+    }
+
+    private var originalGammaTables: [CGDirectDisplayID: GammaTable] = [:]
+
+    /// Captures the display's calibrated ColorSync 256-entry LUT before any software adjustment.
+    private func baselineGamma(for displayID: CGDirectDisplayID) -> GammaTable {
+        if let cached = originalGammaTables[displayID] { return cached }
+        let cap: UInt32 = 256
+        var r = [CGGammaValue](repeating: 0, count: Int(cap))
+        var g = [CGGammaValue](repeating: 0, count: Int(cap))
+        var b = [CGGammaValue](repeating: 0, count: Int(cap))
+        var count: UInt32 = 0
+        if CGGetDisplayTransferByTable(displayID, cap, &r, &g, &b, &count) == .success, count >= 2 {
+            let n = Int(count)
+            let table = GammaTable(red: Array(r.prefix(n)), green: Array(g.prefix(n)), blue: Array(b.prefix(n)))
+            originalGammaTables[displayID] = table
+            return table
         }
-        var red: [CGGammaValue] = [0, clamped]
-        var green: [CGGammaValue] = [0, clamped]
-        var blue: [CGGammaValue] = [0, clamped]
-        return CGSetDisplayTransferByTable(displayID, 2, &red, &green, &blue) == .success
+        // Identity fallback if macOS couldn't read LUT
+        let n = 256
+        let id = (0..<n).map { CGGammaValue($0) / CGGammaValue(n - 1) }
+        return GammaTable(red: id, green: id, blue: id)
+    }
+
+    /// Applies software brightness (0.15...1.0), contrast (0.0...1.0, 0.5 = neutral), and warmth (0.0...1.0)
+    /// on top of the display's original calibrated ColorSync LUT so colors and contrast are never washed out.
+    @discardableResult
+    func applySoftwareColor(_ displayID: CGDirectDisplayID, brightness: Float, contrast: Float, warmth: Float) -> Bool {
+        let bClamped = max(0.15, min(1.0, brightness))
+        let cClamped = max(0.0, min(1.0, contrast))
+        let wClamped = max(0.0, min(1.0, warmth))
+
+        let isNeutral = (bClamped >= 0.999) && (abs(cClamped - 0.5) < 0.01) && (wClamped < 0.01)
+        if isNeutral {
+            if let orig = originalGammaTables.removeValue(forKey: displayID) {
+                var r = orig.red, g = orig.green, b = orig.blue
+                return CGSetDisplayTransferByTable(displayID, UInt32(r.count), &r, &g, &b) == .success
+            }
+            return true
+        }
+
+        let base = baselineGamma(for: displayID)
+        // Contrast gain: 0.5 -> 1.0 (neutral), 0.0 -> 0.55 (softer), 1.0 -> 1.45 (punchier)
+        let contrastGain: Float = 1.0 + (cClamped - 0.5) * 0.9
+        // Warmth: gently reduces green (up to -14%) and blue (up to -42%) for comfortable night tint
+        let rScale: Float = bClamped
+        let gScale: Float = bClamped * (1.0 - 0.14 * wClamped)
+        let bScale: Float = bClamped * (1.0 - 0.42 * wClamped)
+
+        func transform(_ v: CGGammaValue, scale: Float) -> CGGammaValue {
+            let contrasted = (v - 0.5) * contrastGain + 0.5
+            return max(0.0, min(1.0, contrasted)) * scale
+        }
+
+        var red = base.red.map { transform($0, scale: rScale) }
+        var green = base.green.map { transform($0, scale: gScale) }
+        var blue = base.blue.map { transform($0, scale: bScale) }
+        return CGSetDisplayTransferByTable(displayID, UInt32(red.count), &red, &green, &blue) == .success
+    }
+
+    /// Restores macOS ColorSync ICC calibration for all displays and clears cached software LUTs.
+    func restoreColorSync() {
+        originalGammaTables.removeAll()
+        CGDisplayRestoreColorSyncSettings()
     }
 
     // MARK: - Apple Silicon DDC/CI via IOAVService
 
-    /// Standard MCCS VCP codes used by MonitorControl.
+    /// Standard MCCS VCP codes used by external monitors.
     enum VCP: UInt8 {
-        case brightness = 0x10
-        case contrast   = 0x12
-        case volume     = 0x62
-        case mute       = 0x8D
+        case brightness  = 0x10
+        case contrast    = 0x12
+        case inputSource = 0x60
+        case volume      = 0x62
+        case mute        = 0x8D
     }
 
     struct AVServiceEntry {

@@ -128,8 +128,8 @@ tell application "Finder"
     set icon size of viewOptions to 104
     set text size of viewOptions to 13
     set background picture of viewOptions to file ".background:background.png"
-    set position of item "Kalmor.app" of container window to {165, 174}
-    set position of item "Applications" of container window to {435, 174}
+    set position of item "Kalmor.app" of container window to {165, 186}
+    set position of item "Applications" of container window to {435, 186}
     try
       set position of item ".background" of container window to {1200, 1200}
     end try

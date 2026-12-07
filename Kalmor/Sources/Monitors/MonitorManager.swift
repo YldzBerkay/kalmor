@@ -16,11 +16,12 @@ final class ManagedDisplay: ObservableObject, Identifiable {
 
     @Published var controlMode: DisplayControlMode
     @Published var brightness: Double       // 0.0 ... 1.0
-    @Published var contrast: Double = 0.5   // 0.0 ... 1.0
+    @Published var contrast: Double = 0.5   // 0.0 ... 1.0 (0.5 = neutral for software)
+    @Published var warmth: Double = 0.0     // 0.0 ... 1.0 (0.0 = neutral, 1.0 = warm night tint)
     @Published var volume: Double = 0.5     // 0.0 ... 1.0
     @Published var isMuted: Bool = false
 
-    @Published var supportsContrast: Bool = false
+    @Published var supportsContrast: Bool = true
     @Published var supportsVolume: Bool = false
 
     var avService: CFTypeRef?
@@ -176,12 +177,47 @@ final class MonitorManager: ObservableObject {
     }
 
     func setContrast(_ value: Double, for display: ManagedDisplay) {
-        guard display.controlMode == .ddc, let service = display.avService else { return }
         let clamped = max(0.0, min(1.0, value))
         display.contrast = clamped
-        let raw = UInt16((clamped * Double(display.maxContrastDDC)).rounded())
-        enqueueDDCWrite(key: "\(display.id)-contrast") { [api] in
-            _ = api.writeDDC(service: service, vcp: .contrast, value: raw)
+        if display.controlMode == .ddc, let service = display.avService {
+            let raw = UInt16((clamped * Double(display.maxContrastDDC)).rounded())
+            enqueueDDCWrite(key: "\(display.id)-contrast") { [api] in
+                _ = api.writeDDC(service: service, vcp: .contrast, value: raw)
+            }
+        } else {
+            applySoftwarePipeline(for: display)
+        }
+    }
+
+    func setWarmth(_ value: Double, for display: ManagedDisplay) {
+        let clamped = max(0.0, min(1.0, value))
+        display.warmth = clamped
+        applySoftwarePipeline(for: display)
+    }
+
+    /// Switches DDC external monitor input source (VCP 0x60: 0x0F=DP1, 0x10=DP2, 0x11=HDMI1, 0x12=HDMI2, 0x1B=USB-C).
+    func setInputSource(_ vcpValue: UInt16, for display: ManagedDisplay) {
+        guard display.controlMode == .ddc, let service = display.avService else { return }
+        enqueueDDCWrite(key: "\(display.id)-input") { [api] in
+            _ = api.writeDDC(service: service, vcp: .inputSource, value: vcpValue)
+        }
+    }
+
+    /// Restores macOS ColorSync calibration and resets software contrast/warmth (and software brightness) to neutral.
+    func resetDisplayColors(for display: ManagedDisplay) {
+        display.warmth = 0.0
+        if display.controlMode == .software {
+            display.brightness = 1.0
+            display.contrast = 0.5
+        } else if display.controlMode == .native {
+            display.contrast = 0.5
+        }
+        api.restoreColorSync()
+        // Re-apply any other display's active software adjustments if needed
+        for other in displays where other.id != display.id {
+            if other.controlMode == .software || abs(other.contrast - 0.5) >= 0.01 || other.warmth >= 0.01 {
+                applySoftwarePipeline(for: other)
+            }
         }
     }
 
@@ -220,10 +256,9 @@ final class MonitorManager: ObservableObject {
         switch display.controlMode {
         case .native:
             _ = api.setNativeBrightness(display.id, value: Float(value))
-            _ = api.setSoftwareGamma(display.id, factor: 1.0)
         case .ddc:
             guard let service = display.avService else {
-                _ = api.setSoftwareGamma(display.id, factor: Float(0.15 + 0.85 * value))
+                applySoftwarePipeline(for: display)
                 return
             }
             let raw = UInt16((value * Double(display.maxBrightnessDDC)).rounded())
@@ -231,10 +266,14 @@ final class MonitorManager: ObservableObject {
                 _ = api.writeDDC(service: service, vcp: .brightness, value: raw)
             }
         case .software:
-            // Map 0...1 slider smoothly to [0.15, 1.0] gamma so screen remains readable at minimum.
-            let factor = Float(0.15 + 0.85 * value)
-            _ = api.setSoftwareGamma(display.id, factor: factor)
+            applySoftwarePipeline(for: display)
         }
+    }
+
+    private func applySoftwarePipeline(for display: ManagedDisplay) {
+        let softBrightness: Float = display.controlMode == .software ? Float(0.15 + 0.85 * display.brightness) : 1.0
+        let softContrast: Float = display.controlMode == .ddc ? 0.5 : Float(display.contrast)
+        _ = api.applySoftwareColor(display.id, brightness: softBrightness, contrast: softContrast, warmth: Float(display.warmth))
     }
 
     private func probeDDC(for display: ManagedDisplay) {

@@ -1392,6 +1392,7 @@ private struct DisplayCardView: View {
     @ObservedObject var display: ManagedDisplay
     let manager: MonitorManager
     @ObservedObject var settings: Settings
+    @State private var showMore = false
 
     private var turkishBadge: String {
         switch display.controlMode {
@@ -1417,6 +1418,26 @@ private struct DisplayCardView: View {
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
                     .background(Color.primary.opacity(0.08), in: Capsule())
+
+                Button {
+                    manager.resetDisplayColors(for: display)
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(HoverPillButtonStyle(restingFill: true, cornerRadius: 11))
+                .help(L10n.t("Renk & kontrastı ColorSync varsayılanına sıfırla", en: "Reset colors & contrast to ColorSync default"))
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) { showMore.toggle() }
+                } label: {
+                    Image(systemName: showMore ? "chevron.up" : "slider.horizontal.3")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(HoverPillButtonStyle(isActive: showMore, restingFill: true, cornerRadius: 11))
+                .help(L10n.t("Renk sıcaklığı & giriş kaynağı", en: "Warmth & input source"))
             }
 
             ControlCenterSlider(
@@ -1448,8 +1469,43 @@ private struct DisplayCardView: View {
                         get: { display.isMuted ? 0 : display.volume },
                         set: { manager.setVolume($0, for: display) }
                     ),
-                    trailingText: display.isMuted ? "Sessiz" : "%\(Int((display.volume * 100).rounded()))"
+                    trailingText: display.isMuted ? L10n.t("Sessiz", en: "Muted") : "%\(Int((display.volume * 100).rounded()))"
                 )
+            }
+
+            if showMore {
+                ControlCenterSlider(
+                    icon: "flame.fill",
+                    iconTint: display.warmth > 0.05 ? Color.orange : nil,
+                    value: Binding(
+                        get: { display.warmth },
+                        set: { manager.setWarmth($0, for: display) }
+                    ),
+                    trailingText: display.warmth < 0.01 ? L10n.t("Doğal", en: "Off") : "%\(Int((display.warmth * 100).rounded()))"
+                )
+
+                if display.controlMode == .ddc {
+                    HStack(spacing: 5) {
+                        Text(L10n.t("Giriş:", en: "Input:"))
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        ForEach([
+                            ("HDMI 1", UInt16(0x11)),
+                            ("HDMI 2", UInt16(0x12)),
+                            ("DP 1",   UInt16(0x0F)),
+                            ("USB-C",  UInt16(0x1B)),
+                        ], id: \.0) { label, code in
+                            Button(label) {
+                                manager.setInputSource(code, for: display)
+                            }
+                            .font(.system(size: 10.5, weight: .medium))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .buttonStyle(HoverPillButtonStyle(restingFill: true, cornerRadius: 8))
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
             }
         }
         .padding(11)
