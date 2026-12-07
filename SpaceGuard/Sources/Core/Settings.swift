@@ -69,6 +69,8 @@ final class Settings: ObservableObject {
     @Published var autoQuitExcludedBundleIDs: [String] { didSet { d.set(autoQuitExcludedBundleIDs, forKey: "autoQuitExcludedBundleIDs") } }
     /// Keep searchable history of recent clipboard text items (ignores password managers).
     @Published var clipboardHistoryEnabled: Bool { didSet { d.set(clipboardHistoryEnabled, forKey: "clipboardHistoryEnabled") } }
+    /// Delete unpinned clipboard items older than this many days (0 = keep until the 40-item limit).
+    @Published var clipboardRetentionDays: Int { didSet { d.set(clipboardRetentionDays, forKey: "clipboardRetentionDays") } }
     /// Reverse discrete external mouse wheel scroll while keeping Apple Trackpad natural scroll.
     @Published var reverseMouseScroll: Bool { didSet { d.set(reverseMouseScroll, forKey: "reverseMouseScroll") } }
     /// Map external mouse side buttons (Button 3/4) to Back/Forward (`⌘[` / `⌘]`).
@@ -113,6 +115,7 @@ final class Settings: ObservableObject {
             "autoQuitOnLastWindowClosed": true,
             "autoQuitExcludedBundleIDs": [String](),
             "clipboardHistoryEnabled": true,
+            "clipboardRetentionDays": 0,
             "reverseMouseScroll": true,
             "mouseSideButtonsNav": true,
             "finderCutPaste": true,
@@ -147,6 +150,7 @@ final class Settings: ObservableObject {
         autoQuitOnLastWindowClosed = d.bool(forKey: "autoQuitOnLastWindowClosed")
         autoQuitExcludedBundleIDs = d.stringArray(forKey: "autoQuitExcludedBundleIDs") ?? []
         clipboardHistoryEnabled = d.bool(forKey: "clipboardHistoryEnabled")
+        clipboardRetentionDays = d.integer(forKey: "clipboardRetentionDays")
         reverseMouseScroll = d.bool(forKey: "reverseMouseScroll")
         mouseSideButtonsNav = d.bool(forKey: "mouseSideButtonsNav")
         finderCutPaste = d.bool(forKey: "finderCutPaste")

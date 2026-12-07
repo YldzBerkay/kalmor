@@ -13,6 +13,9 @@
   <a href="https://github.com/YldzBerkay/kalmor/releases/latest">
     <img src="https://img.shields.io/github/v/release/YldzBerkay/kalmor?style=for-the-badge&color=2ea043&label=Download" alt="Download Latest Release" />
   </a>
+  <a href="https://github.com/YldzBerkay/kalmor/actions/workflows/build.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/YldzBerkay/kalmor/build.yml?branch=main&style=for-the-badge&label=Build" alt="Build Status" />
+  </a>
   <img src="https://img.shields.io/badge/macOS-14%2B%20(Sonoma%20%E2%86%92%20Tahoe)-1f6feb?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 14+" />
   <img src="https://img.shields.io/badge/Apple%20Silicon-Native-7c3aed?style=for-the-badge&logo=apple&logoColor=white" alt="Apple Silicon Native" />
   <a href="LICENSE">
@@ -85,6 +88,51 @@ Click the **Kalmor** icon in your menu bar (or use `⌘1`–`⌘4` inside the po
 | Active Display Brightness Up / Down | `⌃ ⌥ ⌘ ↑` / `⌃ ⌥ ⌘ ↓` |
 | Searchable Clipboard History Popup | `⌃ ⌥ V` |
 | Pause / Resume Space Guard (30s) | `⌃ ⌥ ⌘ P` |
+
+---
+
+## Privacy & Permissions
+
+Kalmor has **no analytics, no telemetry and no account**. Everything it does happens on your Mac.
+
+### Why each permission is needed
+
+| Permission | Why Kalmor asks for it |
+|---|---|
+| **Accessibility** | Moving and resizing other apps' windows (snapping, Smart Green Button), keeping focus on your current app, and observing window/app events for Space & Focus Guard and Auto-Quit. |
+| **Input Monitoring** | A global event tap that tells *your* Space swipes, clicks and shortcuts apart from automatic switches, and powers the mouse/keyboard fixes (reverse external wheel, side buttons, `Home`/`End`, Finder `⌘X`). Keystrokes are handled in memory and are **never stored or sent anywhere**; ordinary typing is not logged (only Space/Mission Control shortcut hits appear in debug-level system logs). |
+
+### What is stored, and where
+
+| Data | Location | Notes |
+|---|---|---|
+| Settings, shortcuts, reminders, screen-time totals | `UserDefaults` (`~/Library/Preferences/`) | Plain property list, local only. |
+| Clipboard history (text) | `UserDefaults` | **Stored unencrypted.** Last 40 unpinned items. Copies from password managers that mark the clipboard as concealed/transient (e.g. 1Password) are skipped. |
+| Clipboard history (images/screenshots) | `~/Library/Application Support/Kalmor/ClipboardImages/` | **Unencrypted PNG files**, deleted when the item leaves the history. |
+
+You can turn clipboard history off, choose how long it is kept (**1 / 7 / 30 days** or the last 40 items), and wipe it with **Delete All History** in **Customize › General**. Pinned items are kept until you unpin or delete them.
+
+### Network
+
+The only network request Kalmor makes is an update check against the public GitHub Releases API (`api.github.com/repos/YldzBerkay/kalmor/releases/latest`). No personal data is sent.
+
+---
+
+## Compatibility & Private APIs
+
+Some features have no public macOS API, so Kalmor uses a few **private frameworks** (SIP stays enabled):
+
+| Feature | Private API |
+|---|---|
+| Space detection, Space switch-back, pulling new windows onto the current Space | CoreGraphics `CGS*` / SkyLight `SLS*` |
+| External monitor brightness, contrast & volume (DDC/CI on Apple Silicon) | IOKit `IOAVService*` |
+| Native Apple display brightness | `DisplayServices` |
+
+Every private symbol is resolved at runtime with `dlsym` and nothing is linked against private frameworks. If a macOS update removes or renames a symbol, **the matching feature turns itself off instead of crashing the app** (DDC falls back to software dimming, Space Guard stops switching back). The rest of Kalmor keeps working.
+
+Kalmor is tested on **macOS 14 Sonoma through macOS 27**. A new macOS release can still break individual features before an update ships. If something stops working after an OS update, please [open an issue](https://github.com/YldzBerkay/kalmor/issues) with your macOS version and the feature affected.
+
+Because these APIs and a global event tap need the App Sandbox **disabled** (see [`SpaceGuard.entitlements`](SpaceGuard/SpaceGuard.entitlements)), Kalmor cannot be distributed through the Mac App Store.
 
 ---
 

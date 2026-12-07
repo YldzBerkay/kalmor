@@ -57,6 +57,7 @@ final class ClipboardManager: ObservableObject {
     private let maxItems = 40
     private let defaultsKey = "clipboardHistoryV2"
     private var timer: Timer?
+    private var purgeTimer: Timer?
     private var lastChangeCount = NSPasteboard.general.changeCount
     private var skipNextChangeCount: Int?
     private var thumbnailCache: [String: NSImage] = [:]
@@ -78,6 +79,7 @@ final class ClipboardManager: ObservableObject {
 
     private init() {
         load()
+        purgeExpired()
     }
 
     func start() {
@@ -88,12 +90,20 @@ final class ClipboardManager: ObservableObject {
         }
         t.tolerance = 0.25
         timer = t
+        purgeExpired()
+        let p = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            self?.purgeExpired()
+        }
+        p.tolerance = 600
+        purgeTimer = p
         Log.tools.info("ClipboardManager started (loaded \(self.items.count) items)")
     }
 
     func stop() {
         timer?.invalidate()
         timer = nil
+        purgeTimer?.invalidate()
+        purgeTimer = nil
     }
 
     func thumbnail(for item: ClipboardItem) -> NSImage? {
@@ -235,12 +245,31 @@ final class ClipboardManager: ObservableObject {
         return nil
     }
 
+    /// Removes unpinned items older than the user's retention window (Settings › clipboardRetentionDays).
+    /// Pinned items are never expired.
+    func purgeExpired() {
+        let days = Settings.shared.clipboardRetentionDays
+        guard days > 0 else { return }
+        let cutoff = Date().addingTimeInterval(-Double(days) * 86_400)
+        let expired = items.filter { !$0.isPinned && $0.date < cutoff }
+        guard !expired.isEmpty else { return }
+        for item in expired { removeImageFile(for: item) }
+        let expiredIDs = Set(expired.map(\.id))
+        items.removeAll { expiredIDs.contains($0.id) }
+        save()
+        Log.tools.info("ClipboardManager purged \(expired.count) expired items")
+    }
+
     private func trimAndSave() {
+        let days = Settings.shared.clipboardRetentionDays
+        let cutoff = days > 0 ? Date().addingTimeInterval(-Double(days) * 86_400) : nil
         var unpinnedCount = 0
         var kept: [ClipboardItem] = []
         for item in items {
             if item.isPinned {
                 kept.append(item)
+            } else if let cutoff, item.date < cutoff {
+                removeImageFile(for: item)
             } else {
                 unpinnedCount += 1
                 if unpinnedCount <= maxItems {

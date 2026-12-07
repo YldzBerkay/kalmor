@@ -67,6 +67,24 @@ struct AppListView: View {
             }
             Section(L10n.t("Pano, Fare, Klavye & Finder", en: "Clipboard, Mouse, Keyboard & Finder")) {
                 Toggle(L10n.t("Pano geçmişini kaydet (metin & görsel)", en: "Save clipboard history (text & images)"), isOn: $settings.clipboardHistoryEnabled)
+                if settings.clipboardHistoryEnabled {
+                    Picker(L10n.t("Pano geçmişini sakla", en: "Keep clipboard history for"), selection: $settings.clipboardRetentionDays) {
+                        Text(L10n.t("1 gün", en: "1 day")).tag(1)
+                        Text(L10n.t("7 gün", en: "7 days")).tag(7)
+                        Text(L10n.t("30 gün", en: "30 days")).tag(30)
+                        Text(L10n.t("Süresiz (son 40 öğe)", en: "Forever (last 40 items)")).tag(0)
+                    }
+                    .onChange(of: settings.clipboardRetentionDays) { _, _ in ClipboardManager.shared.purgeExpired() }
+                }
+                HStack {
+                    Text(L10n.t("Pano geçmişi bu Mac'te şifrelenmeden saklanır ve hiçbir yere gönderilmez.", en: "Clipboard history is stored unencrypted on this Mac only and is never sent anywhere."))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L10n.t("Tüm Geçmişi Sil", en: "Delete All History"), role: .destructive) {
+                        ClipboardManager.shared.clearAll()
+                    }
+                }
                 Toggle(L10n.t("USB-C / Thunderbolt takılınca hızı göster (4 sn HUD)", en: "Show USB-C / Thunderbolt link speed HUD on plug-in"), isOn: $settings.usbSpeedPeekEnabled)
                 Toggle(L10n.t("Şarj takılınca / çıkınca pil & watt HUD göster", en: "Show charger wattage & battery HUD on plug/unplug"), isOn: $settings.powerPeekEnabled)
                 Toggle(L10n.t("Harici fare tekerleğini ters çevir (Trackpad doğal kalır)", en: "Reverse external mouse wheel only (keep Trackpad natural)"), isOn: $settings.reverseMouseScroll)
