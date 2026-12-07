@@ -58,6 +58,8 @@ struct MenuBarPopoverView: View {
     @ObservedObject var settings: Settings
     @ObservedObject private var shortcuts = ShortcutStore.shared
     @ObservedObject private var clipboard = ClipboardManager.shared
+    @ObservedObject private var battery = BatteryMonitor.shared
+    @ObservedObject private var usb = USBMonitor.shared
 
     let onOpenSettings: () -> Void
     let onOpenSetup: () -> Void
@@ -124,6 +126,8 @@ struct MenuBarPopoverView: View {
             finderHiddenFiles = FinderTweaks.showHiddenFiles
             finderPathBar = FinderTweaks.showPathBar
             monitorManager.syncNativeReadings()
+            battery.refresh()
+            usb.refreshConnectedList()
             if let def = PopoverTab(rawValue: settings.defaultPopoverTab) {
                 activeTab = def
             }
@@ -581,10 +585,18 @@ struct MenuBarPopoverView: View {
         .buttonStyle(HoverRowButtonStyle())
     }
 
-    // MARK: - TAB 4: Araçlar
+    // MARK: - TAB 4: Araçlar (Battery + USB-C Speed Peek + Clipboard + Mouse/Keyboard + Finder)
 
     private var toolsTabContent: some View {
         VStack(alignment: .leading, spacing: 11) {
+            // Battery & Power Card (shown on MacBooks)
+            if battery.snapshot.isPresent {
+                batteryCardSection
+            }
+
+            // USB-C / Thunderbolt Speed Peek (CablePeek-style)
+            usbSection
+
             // Clipboard History
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
@@ -754,6 +766,125 @@ struct MenuBarPopoverView: View {
                 .padding(.vertical, 2)
                 .controlCenterCard()
             }
+        }
+    }
+
+    // MARK: - Battery & USB-C Speed Sections
+
+    private var batteryCardSection: some View {
+        let s = battery.snapshot
+        let icon: String = {
+            if s.isCharging { return "battery.100percent.bolt" }
+            if s.percentage >= 85 { return "battery.100percent" }
+            if s.percentage >= 60 { return "battery.75percent" }
+            if s.percentage >= 35 { return "battery.50percent" }
+            return "battery.25percent"
+        }()
+        let tint: Color = {
+            if s.isCharging { return .green }
+            if s.percentage <= 20 { return .red }
+            if s.percentage <= 40 { return .orange }
+            return .green
+        }()
+
+        return VStack(alignment: .leading, spacing: 6) {
+            sectionHeader(L10n.t("PİL & GÜÇ", en: "BATTERY & POWER"), icon: "battery.100percent")
+            VStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: icon)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(tint)
+                    Text(L10n.isTurkish ? "%\(s.percentage)" : "\(s.percentage)%")
+                        .font(.system(size: 14, weight: .bold).monospacedDigit())
+                    Text("· \(s.formattedTime)")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if let w = s.watts {
+                        Text(String(format: "%+.1f W", w))
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(w >= 0 ? Color.green : Color.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.primary.opacity(0.07), in: Capsule())
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    if let health = s.healthPercent {
+                        Text(L10n.t("Sağlık %\(health)", en: "Health \(health)%"))
+                    }
+                    if let cycles = s.cycleCount {
+                        Text(L10n.t("· \(cycles) döngü", en: "· \(cycles) cycles"))
+                    }
+                    if let temp = s.temperatureC {
+                        Text(String(format: "· %.1f°C", temp))
+                    }
+                    if let aw = s.adapterWatts, s.isPluggedIn {
+                        Text("· \(aw)W")
+                    }
+                    Spacer()
+                }
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 9)
+            .controlCenterCard()
+        }
+    }
+
+    private var usbSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionHeader(L10n.t("USB-C HIZ GÖSTERGESİ", en: "USB-C LINK SPEED"), icon: "cable.connector")
+            VStack(spacing: 0) {
+                TappableToggleRow(
+                    icon: "bolt.horizontal.circle.fill",
+                    iconColor: .cyan,
+                    title: L10n.t("Kablo / Disk Takılınca Hızı Göster", en: "Show Link Speed on Plug-In"),
+                    badgeText: nil,
+                    tooltip: L10n.t("USB-C veya Thunderbolt cihaz takıldığında gerçek hızı (480 Mbps / 10 Gbps / 40 Gbps) 4 sn gösterir",
+                                    en: "Shows a 4-second HUD with real USB-C / Thunderbolt link speed & 10 GB transfer estimate"),
+                    isOn: $settings.usbSpeedPeekEnabled
+                )
+                if !usb.devices.isEmpty {
+                    insetDivider(leading: 10)
+                    ForEach(Array(usb.devices.prefix(3).enumerated()), id: \.element.id) { idx, dev in
+                        HStack(spacing: 8) {
+                            Image(systemName: dev.isSlowCable ? "exclamationmark.triangle.fill" : "externaldrive.fill")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(dev.isSlowCable ? Color.orange : Color.cyan)
+                                .frame(width: 16)
+                            Text(dev.name)
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text(dev.speedLabel)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(dev.isSlowCable ? Color.orange : Color.secondary)
+                                .lineLimit(1)
+                            if dev.volumeURL != nil {
+                                Button { usb.eject(dev) } label: {
+                                    Image(systemName: "eject.fill")
+                                        .font(.system(size: 10.5))
+                                        .frame(width: 22, height: 22)
+                                }
+                                .buttonStyle(HoverPillButtonStyle(restingFill: true, cornerRadius: 11))
+                                .help(L10n.t("Diski Çıkar", en: "Eject"))
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6.5)
+                        if idx < min(usb.devices.count, 3) - 1 {
+                            insetDivider(leading: 34)
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+            .controlCenterCard()
         }
     }
 

@@ -43,6 +43,8 @@ macOS is amazing — until a background process yanks you out of your full-scree
 | **Clipboard History** — Searchable text, code & **screenshot/image** history (`⌃⌥V`) with pinning; automatically ignores password managers (1Password, Bitwarden, Keychain) | Maccy |
 | **External Mouse & Keyboard Fixes** — Reverses **only** external mouse wheel scroll (keeps Apple Trackpad natural!), mouse side buttons (Back/Forward), Windows-style `Home`/`End` keys | Mos, LinearMouse |
 | **Finder Enhancer** — Real Windows-style `⌘X → ⌘V` cut & paste in Finder + one-click *Folders on Top*, *Show Hidden Files*, and *Path Bar* | XtraFinder |
+| **USB-C / Thunderbolt Speed Peek** — Event-driven 4-second Liquid Glass HUD showing real link speed (`480 Mbps` slow-cable warning vs `10–40 Gbps`), 10 GB transfer estimate & 1-click Eject | CablePeek |
+| **Battery & Power Monitor** — Live remaining battery time (with real-time `mAh / mA` fallback), live wattage (`±W`), battery health %, cycle count, temperature & adapter wattage | CoconutBattery, AlDente (info) |
 
 ---
 
@@ -63,7 +65,7 @@ Click the **Kalmor** icon in your menu bar (or use `⌘1`–`⌘4` inside the po
 - **Windows (`⌘1`)**: Snap windows via **drag-to-edge** (with translucent preview) or keyboard shortcuts, toggle **Smart Green Button** (`⌥ + click` still enters native Fullscreen), and toggle **Auto-Quit on Last Window Close**.
 - **Guard (`⌘2`)**: Keep your focus and Space locked when background scripts, popups, or browser tabs try to steal attention. Press **`⌃⌥⌘P`** anytime to pause protection for 30 seconds.
 - **Displays (`⌘3`)**: Adjust brightness, contrast, and speaker volume on built-in & external monitors with native Control Center sliders or your Mac keyboard's F1/F2/F10–F12 keys.
-- **Tools (`⌘4`)**: Access your **Clipboard History** (text + screenshots), toggle **External Mouse Reverse Scroll**, **Side Buttons**, **Windows `Home`/`End`**, and **Finder `⌘X → ⌘V`** & tweaks.
+- **Tools (`⌘4`)**: View live **Battery & Power** stats (time remaining, wattage, health, cycles), see **USB-C / Thunderbolt Link Speed** on plug-in (with 1-click Eject), access **Clipboard History** (text + screenshots), and toggle **External Mouse Reverse Scroll**, **Side Buttons**, **Windows `Home`/`End`**, and **Finder `⌘X → ⌘V`**.
 
 ### Default Keyboard Shortcuts *(100% Customizable in Customize › Shortcuts)*
 

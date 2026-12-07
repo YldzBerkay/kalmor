@@ -33,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         autoQuit.start()
         inputTweaks.start()
         ClipboardManager.shared.start()
+        BatteryMonitor.shared.start()
+        USBMonitor.shared.start()
 
         onboarding = WindowPresenter(title: "Kalmor — Kurulum") { [unowned self] in
             AnyView(OnboardingView(controller: controller) { [weak self] in
