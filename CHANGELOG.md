@@ -2,6 +2,13 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.3] — 2026-12-07
+
+### Fixed
+- **Multi-monitor DDC/CI bus matching.** External displays on Apple Silicon are now matched to their exact `DCPAVServiceProxy` via `IOMobileFramebufferShim` (`dispext0` / `dispext1`) by serial, vendor+model, or product name. Blind fallback is disabled with 2+ external displays so two sliders can never control the same monitor's brightness.
+- **Complete English localization.** Translated remaining window titles (`Settings & Customize`, `Setup`), diagnostics labels, menu-bar tooltips, and clipboard image labels when English is selected.
+- **Clearer Mission Control setup instructions.** Onboarding now shows the exact System Settings path (`Keyboard Shortcuts… › Mission Control › expand ▸`) to enable Space-switching shortcuts.
+
 ## [1.0.2] — 2026-12-07
 
 ### Highlights
