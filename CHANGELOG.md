@@ -2,7 +2,7 @@
 
 All notable changes to Kalmor are documented here.
 
-## [Unreleased]
+## [1.0.5] — 2026-12-07
 
 ### Changed
 - **Refreshed design.** A calm teal accent replaces the system blue across the popover, sliders, toggles, clipboard panel, snap preview and HUDs. Rows use System-Settings-style solid icon tiles.
