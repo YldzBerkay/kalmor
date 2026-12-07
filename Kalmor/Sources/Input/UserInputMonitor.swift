@@ -77,6 +77,7 @@ final class UserInputMonitor {
 
     var isRunning: Bool { tap != nil }
 
+    private var healthTimer: Timer?
     private var lastDeafRestart: TimeInterval = -.infinity
     private var deafLogged = false
 
@@ -92,9 +93,11 @@ final class UserInputMonitor {
             CGEvent.tapEnable(tap: tap, enable: true)
             if !CGEvent.tapIsEnabled(tap: tap) { recoverDeafTap(reason: "tap stays disabled"); return false }
         }
-        let sysClick = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .leftMouseDown)
-        let sysKey = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
-        let sysLast = min(sysClick, sysKey)
+        // Every hardware input type the tap listens for, scrolling included: a user who only scrolls or
+        // swipes would otherwise never reveal a deaf tap.
+        let sysLast = ([.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel] as [CGEventType])
+            .map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }
+            .min() ?? .infinity
         let seen = min(timeSinceLeftClick(), timeSinceAny())
         if sysLast < 30, seen - sysLast > 1.5 {
             recoverDeafTap(reason: String(format: "user input %.1fs ago, tap last heard %.1fs ago", sysLast, seen))
@@ -171,6 +174,16 @@ final class UserInputMonitor {
         CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
         Log.input.info("event tap installed; desktop shortcuts enabled: \(self.hotKeys.enabledDesktopShortcutCount, privacy: .public)")
+        // Check every 2 s, so a deaf tap is rebuilt right away instead of only when a decision is needed.
+        if healthTimer == nil {
+            let timer = Timer(timeInterval: 2.0, repeats: true) { [weak self] _ in
+                guard let self, self.tap != nil else { return }
+                _ = self.isHealthy
+            }
+            timer.tolerance = 0.5
+            RunLoop.main.add(timer, forMode: .common)
+            healthTimer = timer
+        }
         return true
     }
 

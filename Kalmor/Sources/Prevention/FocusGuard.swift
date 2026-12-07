@@ -147,6 +147,9 @@ final class FocusGuard {
         // Hide the newly auto-launched app before it can pull the Space or steal focus.
         let hid = app.hide()
         reclaimFocus(to: anchor)
+        // An app that is still launching often ignores hide() and then opens its first window on another
+        // Space, which slides you there (seen with Word and Pages). Keep re-hiding it for its first seconds.
+        if !hid { scheduleHideRetries(for: app) }
         if phase == "didLaunch" || hid {
             stats.hiddenLaunches += 1
             Log.prevention.notice("FocusGuard hid auto-launched \(name, privacy: .public) (\(phase, privacy: .public), \(origin, privacy: .public), hid=\(hid, privacy: .public)) → kept \(anchor.localizedName ?? "?", privacy: .public)")
@@ -249,6 +252,21 @@ final class FocusGuard {
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier {
                 if wasJustLaunched && self.isHideAutoLaunchedEnabled() { _ = app.hide() }
                 self.reclaimFocus(to: anchor)
+            }
+        }
+    }
+
+    private func scheduleHideRetries(for app: NSRunningApplication) {
+        let pid = app.processIdentifier
+        for delay in [0.1, 0.25, 0.5, 0.8, 1.2, 1.8, 2.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak app] in
+                guard let self, let app, !app.isTerminated, !app.isHidden else { return }
+                // Stop as soon as the user takes this app on purpose.
+                guard !self.userLaunchedPIDs.contains(pid), self.anchorApp?.processIdentifier != pid,
+                      !self.isUserNavigation(), !self.didUserClickApp(pid) else { return }
+                if app.hide() {
+                    Log.prevention.notice("FocusGuard hid \(app.localizedName ?? "pid \(pid)", privacy: .public) on retry after \(delay, privacy: .public)s")
+                }
             }
         }
     }
