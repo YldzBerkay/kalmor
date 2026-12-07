@@ -2,6 +2,11 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.9] — 2026-12-08
+
+### Fixed
+- **No more false alarm right after launch.** The deaf-monitor check from 1.0.7 counted clicks and keys from before Kalmor started. It then mistook a freshly installed input monitor for a deaf one and rebuilt it over and over, leaving the guard off for the first few seconds. Only input that happens after the monitor is installed counts now.
+
 ## [1.0.8] — 2026-12-08
 
 ### Fixed
