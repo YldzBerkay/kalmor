@@ -6,10 +6,18 @@ import UniformTypeIdentifiers
 struct AppListView: View {
     @ObservedObject var settings: Settings
     @ObservedObject private var shortcuts = ShortcutStore.shared
+    @ObservedObject private var reminders = ReminderManager.shared
     @State private var selection = Set<String>()
     @State private var recordingAction: ShortcutActionID?
     @State private var keyMonitor: Any?
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
+
+    // New reminder form state
+    @State private var newReminderTitle = ""
+    @State private var newReminderKind: ReminderKind = .activeScreenTime
+    @State private var newReminderMinutes = 45
+    @State private var newReminderAppBundle = ""
+    @State private var newReminderAppName = ""
 
     var body: some View {
         let _ = settings.appLanguage
@@ -20,6 +28,8 @@ struct AppListView: View {
                 .tabItem { Label(L10n.t("Kısayollar", en: "Shortcuts"), systemImage: "keyboard") }
             windowsTab
                 .tabItem { Label(L10n.t("Pencereler", en: "Windows"), systemImage: "macwindow.on.rectangle") }
+            remindersTab
+                .tabItem { Label(L10n.t("Hatırlatıcılar", en: "Reminders"), systemImage: "bell.badge") }
             appsTab
                 .tabItem { Label(L10n.t("Uygulamalar", en: "Apps"), systemImage: "app.badge.checkmark") }
             protectionTab
@@ -28,7 +38,7 @@ struct AppListView: View {
                 .tabItem { Label(L10n.t("Ekranlar", en: "Displays"), systemImage: "display") }
         }
         .padding(18)
-        .frame(width: 650, height: 540)
+        .frame(width: 680, height: 550)
         .onAppear { launchAtLogin = LaunchAtLogin.isEnabled }
         .onDisappear { stopRecording() }
     }
@@ -236,6 +246,113 @@ struct AppListView: View {
                     ForEach(Self.runningApps(), id: \.bundleIdentifier) { app in
                         Button(app.localizedName ?? app.bundleIdentifier ?? "?") {
                             if let id = app.bundleIdentifier { settings.addAutoQuitExcluded(id) }
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    // MARK: - Context-Aware Reminders & Daily Screen Time Tab
+
+    private var remindersTab: some View {
+        Form {
+            Section(L10n.t("Yeni Hatırlatıcı Ekle", en: "Add Context-Aware Reminder")) {
+                Picker(L10n.t("Tür", en: "Trigger"), selection: $newReminderKind) {
+                    ForEach(ReminderKind.allCases) { k in
+                        Text(k.title).tag(k)
+                    }
+                }
+                if newReminderKind != .activeScreenTime {
+                    HStack {
+                        Text(L10n.t("Uygulama", en: "App"))
+                        Spacer()
+                        Menu(newReminderAppName.isEmpty ? L10n.t("Uygulama Seç…", en: "Choose App…") : newReminderAppName) {
+                            ForEach(Self.runningApps(), id: \.bundleIdentifier) { app in
+                                Button(app.localizedName ?? app.bundleIdentifier ?? "?") {
+                                    newReminderAppBundle = app.bundleIdentifier ?? ""
+                                    newReminderAppName = app.localizedName ?? newReminderAppBundle
+                                }
+                            }
+                        }
+                    }
+                }
+                if newReminderKind != .onAppOpen {
+                    Stepper(L10n.t("Süre: \(newReminderMinutes) dk", en: "Interval: \(newReminderMinutes) min"),
+                            value: $newReminderMinutes, in: 5...240, step: 5)
+                }
+                HStack {
+                    TextField(L10n.t("Mesaj (örn. Su iç, gözlerini dinlendir…)", en: "Message (e.g. Drink water, stretch…)"), text: $newReminderTitle)
+                    Button(L10n.t("Ekle", en: "Add")) {
+                        let clean = newReminderTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !clean.isEmpty else { return }
+                        if newReminderKind != .activeScreenTime && newReminderAppBundle.isEmpty { return }
+                        reminders.addRule(ReminderRule(
+                            title: clean,
+                            kind: newReminderKind,
+                            intervalMinutes: newReminderMinutes,
+                            targetBundleID: newReminderKind == .activeScreenTime ? nil : newReminderAppBundle,
+                            targetAppName: newReminderKind == .activeScreenTime ? nil : newReminderAppName,
+                            isEnabled: true
+                        ))
+                        newReminderTitle = ""
+                    }
+                    .disabled(newReminderTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              || (newReminderKind != .activeScreenTime && newReminderAppBundle.isEmpty))
+                }
+
+                HStack(spacing: 8) {
+                    Button(L10n.t("+ 45 dk'da bir Su İç", en: "+ Drink Water (45m)")) {
+                        reminders.addRule(ReminderRule(title: L10n.t("Su iç!", en: "Drink water!"), kind: .activeScreenTime, intervalMinutes: 45))
+                    }
+                    Button(L10n.t("+ 30 dk Göz Molası", en: "+ Eye Break (30m)")) {
+                        reminders.addRule(ReminderRule(title: L10n.t("20 saniye uzağa bak ve gözlerini dinlendir", en: "Look away for 20s and rest your eyes"), kind: .activeScreenTime, intervalMinutes: 30))
+                    }
+                }
+            }
+
+            Section(L10n.t("Hatırlatıcıların (\(reminders.rules.count))", en: "Your Reminders (\(reminders.rules.count))")) {
+                if reminders.rules.isEmpty {
+                    Text(L10n.t("Henüz hatırlatıcı yok. Yukarıdan ekleyebilirsiniz — bilgisayar başından kalktığınızda sayaçlar otomatik duraklatılır.",
+                                en: "No reminders yet. Add one above — timers pause automatically while you're away."))
+                        .font(.callout).foregroundStyle(.secondary)
+                } else {
+                    ForEach(reminders.rules) { rule in
+                        HStack(spacing: 10) {
+                            Toggle("", isOn: Binding(
+                                get: { rule.isEnabled },
+                                set: { _ in reminders.toggleRule(rule.id) }
+                            ))
+                            .labelsHidden()
+                            .controlSize(.small)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(rule.title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+                                Text(rule.summary).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer()
+                            Button(role: .destructive) {
+                                reminders.deleteRule(rule.id)
+                            } label: {
+                                Image(systemName: "trash").foregroundStyle(.red)
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                }
+            }
+
+            Section(L10n.t("Bugünkü Aktif Ekran Süresi · \(reminders.formattedTodayTotal)", en: "Today's Active Screen Time · \(reminders.formattedTodayTotal)")) {
+                if reminders.topAppsToday.isEmpty {
+                    Text(L10n.t("Henüz veri yok", en: "No usage recorded yet")).foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(reminders.topAppsToday.prefix(5)), id: \.bundleID) { item in
+                        HStack {
+                            Text(item.name).lineLimit(1)
+                            Spacer()
+                            Text(ReminderManager.formatDuration(item.seconds))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
                         }
                     }
                 }

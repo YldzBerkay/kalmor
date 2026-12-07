@@ -45,6 +45,7 @@ macOS is amazing — until a background process yanks you out of your full-scree
 | **Finder Enhancer** — Real Windows-style `⌘X → ⌘V` cut & paste in Finder + one-click *Folders on Top*, *Show Hidden Files*, and *Path Bar* | XtraFinder |
 | **USB-C / Thunderbolt Speed Peek** — Event-driven 4-second Liquid Glass HUD showing real link speed (`480 Mbps` slow-cable warning vs `10–40 Gbps`), 10 GB transfer estimate & 1-click Eject | CablePeek |
 | **Battery & Power Monitor** — Live remaining battery time (with real-time `mAh / mA` fallback), live wattage (`±W`), battery health %, cycle count, temperature & adapter wattage | CoconutBattery, AlDente (info) |
+| **Context-Aware Reminders & Screen Time** — Active screen-time nudges (pauses when away), per-app time limits, trigger-on-app-open reminders, and local-only daily screen time | Pippu, LookAway |
 
 ---
 

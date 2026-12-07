@@ -60,6 +60,7 @@ struct MenuBarPopoverView: View {
     @ObservedObject private var clipboard = ClipboardManager.shared
     @ObservedObject private var battery = BatteryMonitor.shared
     @ObservedObject private var usb = USBMonitor.shared
+    @ObservedObject private var reminders = ReminderManager.shared
 
     let onOpenSettings: () -> Void
     let onOpenSetup: () -> Void
@@ -594,6 +595,9 @@ struct MenuBarPopoverView: View {
                 batteryCardSection
             }
 
+            // Screen Time & Context-Aware Reminders
+            remindersCardSection
+
             // USB-C / Thunderbolt Speed Peek (CablePeek-style)
             usbSection
 
@@ -829,6 +833,55 @@ struct MenuBarPopoverView: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 9)
+            .controlCenterCard()
+        }
+    }
+
+    private var remindersCardSection: some View {
+        let top = reminders.topAppsToday.prefix(2)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                sectionHeader(L10n.t("EKRAN SÜRESİ & HATIRLATICILAR", en: "SCREEN TIME & REMINDERS"), icon: "bell.badge")
+                Spacer()
+                Button(L10n.t("Yönet", en: "Manage")) {
+                    onClose()
+                    onOpenSettings()
+                }
+                .font(.system(size: 11, weight: .medium))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2.5)
+                .buttonStyle(HoverPillButtonStyle(isActive: true, cornerRadius: 8))
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: "hourglass.circle.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.purple)
+                    Text(L10n.t("Bugün: \(reminders.formattedTodayTotal)", en: "Today: \(reminders.formattedTodayTotal)"))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(L10n.t("\(reminders.activeRuleCount) aktif kural", en: "\(reminders.activeRuleCount) active"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                if !top.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(Array(top), id: \.bundleID) { item in
+                            Text("\(item.name) \(ReminderManager.formatDuration(item.seconds))")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
             }
             .padding(.horizontal, 11)
             .padding(.vertical, 9)
