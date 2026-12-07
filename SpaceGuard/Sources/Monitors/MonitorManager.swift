@@ -1,0 +1,280 @@
+import AppKit
+import Combine
+import CoreGraphics
+
+enum DisplayControlMode: String {
+    case native    // Built-in / Apple Display via DisplayServices
+    case ddc       // External monitor hardware control via Apple Silicon IOAVService DDC/CI
+    case software  // Fallback gamma table dimming
+}
+
+final class ManagedDisplay: ObservableObject, Identifiable {
+    let id: CGDirectDisplayID
+    let name: String
+    let isBuiltin: Bool
+    let serialNumber: UInt32
+
+    @Published var controlMode: DisplayControlMode
+    @Published var brightness: Double       // 0.0 ... 1.0
+    @Published var contrast: Double = 0.5   // 0.0 ... 1.0
+    @Published var volume: Double = 0.5     // 0.0 ... 1.0
+    @Published var isMuted: Bool = false
+
+    @Published var supportsContrast: Bool = false
+    @Published var supportsVolume: Bool = false
+
+    var avService: CFTypeRef?
+    var maxBrightnessDDC: UInt16 = 100
+    var maxContrastDDC: UInt16 = 100
+    var maxVolumeDDC: UInt16 = 100
+
+    init(id: CGDirectDisplayID, name: String, isBuiltin: Bool, serialNumber: UInt32,
+         controlMode: DisplayControlMode, brightness: Double) {
+        self.id = id
+        self.name = name
+        self.isBuiltin = isBuiltin
+        self.serialNumber = serialNumber
+        self.controlMode = controlMode
+        self.brightness = brightness
+    }
+
+    var badgeText: String {
+        switch controlMode {
+        case .native:   return "Native"
+        case .ddc:      return "DDC"
+        case .software: return "Software"
+        }
+    }
+}
+
+/// Discovers connected displays and controls brightness, contrast, and volume
+/// (MonitorControl-style: DisplayServices for built-in/Apple, IOAVService DDC/CI for Apple Silicon external,
+/// and smooth gamma dimming fallback).
+final class MonitorManager: ObservableObject {
+    @Published private(set) var displays: [ManagedDisplay] = []
+
+    private let api = DisplayServicesPrivate.shared
+    private let ddcQueue = DispatchQueue(label: "dev.spaceguard.ddc", qos: .userInitiated)
+    private var screenObserver: NSObjectProtocol?
+    private var pendingWrites: [String: DispatchWorkItem] = [:]
+
+    func start() {
+        for (name, ok) in api.healthReport() {
+            Log.monitors.info("\(name, privacy: .public): \(ok ? "ok" : "MISSING", privacy: .public)")
+        }
+        refresh()
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            // Give DCP/IOKit a moment to register newly connected displays.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                self?.refresh()
+            }
+        }
+    }
+
+    func stop() {
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        screenObserver = nil
+    }
+
+    /// Re-scan all active displays and probe DDC/CI for external monitors.
+    func refresh() {
+        let screens = NSScreen.screens
+        let avServices = api.discoverExternalAVServices()
+        var usedServiceIndices = Set<Int>()
+        var result: [ManagedDisplay] = []
+
+        for screen in screens {
+            guard let num = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { continue }
+            let id = CGDirectDisplayID(num.uint32Value)
+            let isBuiltin = CGDisplayIsBuiltin(id) != 0
+            let serial = CGDisplaySerialNumber(id)
+            let name = screen.localizedName
+
+            if api.canChangeNativeBrightness(id) {
+                let cur = Double(api.getNativeBrightness(id) ?? 0.75)
+                let d = ManagedDisplay(id: id, name: name, isBuiltin: isBuiltin, serialNumber: serial,
+                                       controlMode: .native, brightness: cur)
+                result.append(d)
+                Log.monitors.info("display '\(name, privacy: .public)' (#\(id)): native brightness=\(Int((cur * 100).rounded()))%")
+            } else {
+                // External display: try matching a DCPAVServiceProxy for Apple Silicon DDC/CI.
+                let matchedIdx = matchAVService(serial: serial, name: name, in: avServices, excluding: usedServiceIndices)
+                let d = ManagedDisplay(id: id, name: name, isBuiltin: isBuiltin, serialNumber: serial,
+                                       controlMode: .software, brightness: 1.0)
+                if let idx = matchedIdx {
+                    usedServiceIndices.insert(idx)
+                    d.avService = avServices[idx].service
+                    probeDDC(for: d)
+                } else {
+                    Log.monitors.info("display '\(name, privacy: .public)' (#\(id)): no IOAVService match → software dimming")
+                }
+                result.append(d)
+            }
+        }
+
+        displays = result
+    }
+
+    /// Re-read native brightness values (e.g. right before opening the menu so sliders match macOS).
+    func syncNativeReadings() {
+        for d in displays where d.controlMode == .native {
+            if let v = api.getNativeBrightness(d.id) {
+                d.brightness = Double(v)
+            }
+        }
+    }
+
+    /// Display currently containing the mouse pointer (falls back to main display).
+    func displayUnderCursor() -> ManagedDisplay? {
+        let mouse = NSEvent.mouseLocation
+        for screen in NSScreen.screens where NSMouseInRect(mouse, screen.frame, false) {
+            if let num = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
+                let id = CGDirectDisplayID(num.uint32Value)
+                if let found = displays.first(where: { $0.id == id }) { return found }
+            }
+        }
+        return displays.first
+    }
+
+    var hasExternalDisplay: Bool {
+        displays.contains { !$0.isBuiltin }
+    }
+
+    // MARK: - Controls
+
+    func setBrightness(_ value: Double, for display: ManagedDisplay, syncOthers: Bool = false) {
+        let clamped = max(0.0, min(1.0, value))
+        applyBrightness(clamped, to: display)
+        if syncOthers {
+            for other in displays where other.id != display.id {
+                applyBrightness(clamped, to: other)
+            }
+        }
+    }
+
+    func stepBrightness(delta: Double, for display: ManagedDisplay, syncOthers: Bool = false) -> Double {
+        if display.controlMode == .native, let live = api.getNativeBrightness(display.id) {
+            display.brightness = Double(live)
+        }
+        let next = max(0.0, min(1.0, display.brightness + delta))
+        setBrightness(next, for: display, syncOthers: syncOthers)
+        return next
+    }
+
+    func setContrast(_ value: Double, for display: ManagedDisplay) {
+        guard display.controlMode == .ddc, let service = display.avService else { return }
+        let clamped = max(0.0, min(1.0, value))
+        display.contrast = clamped
+        let raw = UInt16((clamped * Double(display.maxContrastDDC)).rounded())
+        enqueueDDCWrite(key: "\(display.id)-contrast") { [api] in
+            _ = api.writeDDC(service: service, vcp: .contrast, value: raw)
+        }
+    }
+
+    func setVolume(_ value: Double, for display: ManagedDisplay) {
+        guard display.controlMode == .ddc, let service = display.avService else { return }
+        let clamped = max(0.0, min(1.0, value))
+        display.volume = clamped
+        if clamped > 0 && display.isMuted { display.isMuted = false }
+        let raw = UInt16((clamped * Double(display.maxVolumeDDC)).rounded())
+        enqueueDDCWrite(key: "\(display.id)-volume") { [api] in
+            _ = api.writeDDC(service: service, vcp: .volume, value: raw)
+        }
+    }
+
+    func stepVolume(delta: Double, for display: ManagedDisplay) -> Double {
+        let next = max(0.0, min(1.0, display.volume + delta))
+        setVolume(next, for: display)
+        return next
+    }
+
+    func toggleMute(for display: ManagedDisplay) -> Bool {
+        guard display.controlMode == .ddc, let service = display.avService else { return false }
+        display.isMuted.toggle()
+        let muted = display.isMuted
+        // MCCS VCP 0x8D: 1 = mute, 2 = unmute
+        enqueueDDCWrite(key: "\(display.id)-mute") { [api] in
+            _ = api.writeDDC(service: service, vcp: .mute, value: muted ? 1 : 2)
+        }
+        return muted
+    }
+
+    // MARK: - Private helpers
+
+    private func applyBrightness(_ value: Double, to display: ManagedDisplay) {
+        display.brightness = value
+        switch display.controlMode {
+        case .native:
+            _ = api.setNativeBrightness(display.id, value: Float(value))
+            _ = api.setSoftwareGamma(display.id, factor: 1.0)
+        case .ddc:
+            guard let service = display.avService else {
+                _ = api.setSoftwareGamma(display.id, factor: Float(0.15 + 0.85 * value))
+                return
+            }
+            let raw = UInt16((value * Double(display.maxBrightnessDDC)).rounded())
+            enqueueDDCWrite(key: "\(display.id)-brightness") { [api] in
+                _ = api.writeDDC(service: service, vcp: .brightness, value: raw)
+            }
+        case .software:
+            // Map 0...1 slider smoothly to [0.15, 1.0] gamma so screen remains readable at minimum.
+            let factor = Float(0.15 + 0.85 * value)
+            _ = api.setSoftwareGamma(display.id, factor: factor)
+        }
+    }
+
+    private func probeDDC(for display: ManagedDisplay) {
+        guard let service = display.avService else { return }
+        ddcQueue.async { [weak self, weak display] in
+            guard let self, let display else { return }
+            let bri = self.api.readDDC(service: service, vcp: .brightness)
+            let con = self.api.readDDC(service: service, vcp: .contrast, retries: 2)
+            let vol = self.api.readDDC(service: service, vcp: .volume, retries: 2)
+
+            DispatchQueue.main.async {
+                if let bri {
+                    display.controlMode = .ddc
+                    display.maxBrightnessDDC = bri.max
+                    display.brightness = Double(bri.current) / Double(bri.max)
+                    if let con {
+                        display.supportsContrast = true
+                        display.maxContrastDDC = con.max
+                        display.contrast = Double(con.current) / Double(con.max)
+                    }
+                    if let vol {
+                        display.supportsVolume = true
+                        display.maxVolumeDDC = vol.max
+                        display.volume = Double(vol.current) / Double(vol.max)
+                    }
+                    Log.monitors.info("display '\(display.name, privacy: .public)' (#\(display.id)): DDC ready (brightness=\(bri.current)/\(bri.max), contrast=\(con != nil), volume=\(vol != nil))")
+                } else {
+                    display.controlMode = .software
+                    Log.monitors.info("display '\(display.name, privacy: .public)' (#\(display.id)): DDC probe failed → software dimming")
+                }
+            }
+        }
+    }
+
+    private func matchAVService(serial: UInt32, name: String,
+                                in services: [DisplayServicesPrivate.AVServiceEntry],
+                                excluding used: Set<Int>) -> Int? {
+        if serial != 0, let idx = services.indices.first(where: { !used.contains($0) && services[$0].serialNumber == serial }) {
+            return idx
+        }
+        if let idx = services.indices.first(where: { !used.contains($0) && services[$0].productName?.caseInsensitiveCompare(name) == .orderedSame }) {
+            return idx
+        }
+        return services.indices.first { !used.contains($0) }
+    }
+
+    /// Debounces rapid slider drags so I2C bus isn't flooded.
+    private func enqueueDDCWrite(key: String, work: @escaping () -> Void) {
+        pendingWrites[key]?.cancel()
+        let item = DispatchWorkItem(block: work)
+        pendingWrites[key] = item
+        ddcQueue.asyncAfter(deadline: .now() + 0.025, execute: item)
+    }
+}

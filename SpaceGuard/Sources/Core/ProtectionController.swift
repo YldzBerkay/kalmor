@@ -1,0 +1,350 @@
+import AppKit
+import Combine
+
+/// One logged decision, shown in the menu's "Recent events".
+struct DecisionEvent {
+    enum Verdict: String { case reverted = "↩︎ reverted", wouldRevert = "⚑ would revert", allowed = "✓ allowed", ignored = "· ignored", failed = "✗ failed" }
+    let date: Date
+    let verdict: Verdict
+    let reason: String
+    let appName: String?
+    let bundleID: String?
+}
+
+/// Orchestrates: SpaceWatcher → classify (user vs automatic) → app filter → switch back → verify.
+final class ProtectionController: ObservableObject {
+    let settings: Settings
+    let watcher: SpaceWatcher
+    let input = UserInputMonitor()
+    let activations = AppActivationTracker()
+    let switcher = SpaceSwitcher()
+    let pull = WindowPullManager()
+    let focusGuard = FocusGuard()
+
+    @Published private(set) var pausedUntil: TimeInterval = 0
+    @Published private(set) var recentEvents: [DecisionEvent] = []
+    @Published private(set) var lastTrigger: ActivationRecord?
+
+    /// While set, Space changes on that display are our own switch-back (feedback-loop guard).
+    private var pendingSelfSwitch: (displayID: String, target: CGSSpaceID, deadline: TimeInterval)?
+    /// Ignore changes until this time (wake from sleep, display reconfiguration, screen unlock).
+    private var settleUntil: TimeInterval = 0
+    /// Revert timestamps per app — stops a tug-of-war with an app that keeps stealing focus.
+    private var revertHistory: [String: [TimeInterval]] = [:]
+    private var backoffUntil: [String: TimeInterval] = [:]
+    private var observers: [NSObjectProtocol] = []
+    private var tapRetryTimer: Timer?
+
+    init(settings: Settings = .shared, provider: SpaceProviding = CGSSpaceProvider()) {
+        self.settings = settings
+        self.watcher = SpaceWatcher(provider: provider)
+    }
+
+    var isPaused: Bool { now() < pausedUntil }
+    var pauseRemaining: TimeInterval { max(0, pausedUntil - now()) }
+
+    // MARK: Lifecycle
+
+    func start() {
+        for (name, ok) in CGSPrivate.shared.healthReport() {
+            Log.cgs.info("\(name, privacy: .public): \(ok ? "ok" : "MISSING", privacy: .public)")
+        }
+        activations.start()
+        startInputMonitor()
+
+        pull.currentSnapshot = { [weak self] in self?.watcher.current }
+        pull.userIsNavigating = { [weak self] in
+            guard let self else { return false }
+            return self.input.timeSinceNavigation() < self.settings.navWindow || self.isPaused || self.isSuppressed || !self.settings.protectionEnabled
+        }
+        pull.isProtected = { [weak self] in self?.settings.isProtected(against: $0) ?? false }
+        pull.isEnabled = { [weak self] in
+            guard let self else { return false }
+            return self.settings.pullNewWindows && self.settings.protectionEnabled && !self.settings.logOnly
+        }
+        pull.start()
+
+        focusGuard.isFocusBlockingEnabled = { [weak self] in
+            guard let self else { return false }
+            return self.settings.protectionEnabled && self.settings.blockAutoFocus && !self.isPaused && !self.isSuppressed && now() >= self.settleUntil
+        }
+        focusGuard.isHideAutoLaunchedEnabled = { [weak self] in
+            guard let self else { return false }
+            return self.settings.protectionEnabled && self.settings.hideAutoLaunchedApps && !self.isPaused && !self.isSuppressed && now() >= self.settleUntil
+        }
+        focusGuard.isLogOnly = { [weak self] in self?.settings.logOnly ?? false }
+        focusGuard.isInputMonitorRunning = { [weak self] in self?.input.isRunning ?? false }
+        focusGuard.isUserNavigation = { [weak self] in
+            guard let self else { return false }
+            if self.input.timeSinceNavigation() < self.settings.navWindow { return true }
+            if !self.settings.strictInput, self.input.timeSinceAny() < self.settings.inputWindow { return true }
+            return false
+        }
+        focusGuard.isUserLaunchIntent = { [weak self] in
+            guard let self else { return false }
+            // Apps opened via Dock/Finder/Spotlight/Raycast can take 1-4 s to finish launching.
+            return self.input.timeSinceLaunchIntent() < 4.0
+        }
+        focusGuard.isRecentGlobalHotkey = { [weak self] in
+            guard let self else { return false }
+            return self.input.timeSinceGlobalHotkey() < 0.5
+        }
+        focusGuard.didUserClickApp = { [weak self] pid in
+            self?.input.didUserClickWindow(of: pid) ?? false
+        }
+        focusGuard.isProtected = { [weak self] in self?.settings.isProtected(against: $0) ?? false }
+        focusGuard.onEvent = { [weak self] verdict, reason, app in
+            guard let self else { return }
+            let rec = ActivationRecord(bundleID: app.bundleIdentifier, name: app.localizedName ?? "?",
+                                       pid: app.processIdentifier, time: now())
+            self.lastTrigger = rec
+            self.recentEvents.insert(DecisionEvent(date: Date(), verdict: verdict, reason: reason,
+                                                   appName: rec.name, bundleID: rec.bundleID), at: 0)
+            if self.recentEvents.count > 20 { self.recentEvents.removeLast() }
+        }
+        focusGuard.start()
+
+        watcher.onChange = { [weak self] change in self?.handle(change) }
+        watcher.start()
+
+        let wsnc = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            observers.append(wsnc.addObserver(forName: name, object: nil, queue: .main) { [weak self] n in
+                self?.settle(reason: n.name.rawValue)
+            })
+        }
+        observers.append(NotificationCenter.default.addObserver(forName: .spaceGuardWillShowOwnUI, object: nil, queue: .main) { [weak self] n in
+            self?.suppressForOwnUI("showing \(n.object as? String ?? "own UI")")
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.settle(reason: "screen parameters changed")
+        })
+    }
+
+    /// (Re)try the event tap; permissions may be granted while we run.
+    func startInputMonitor() {
+        if input.start() { tapRetryTimer?.invalidate(); tapRetryTimer = nil; return }
+        guard tapRetryTimer == nil else { return }
+        tapRetryTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            if self.input.start() {
+                self.tapRetryTimer?.invalidate(); self.tapRetryTimer = nil
+                Log.input.info("event tap started after permission grant")
+            }
+        }
+    }
+
+    func restartPullManager() { pull.stop(); pull.start() }
+
+    private func settle(reason: String) {
+        settleUntil = now() + 2.0
+        pendingSelfSwitch = nil
+        watcher.resync(reason: reason)
+    }
+
+    // MARK: Escape hatch
+
+    func pause(for seconds: TimeInterval) {
+        pausedUntil = now() + seconds
+        Log.decision.notice("protection paused for \(Int(seconds))s")
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds + 0.05) { [weak self] in
+            self?.objectWillChange.send()
+        }
+    }
+
+    func resume() { pausedUntil = 0 }
+
+    /// SpaceGuard itself is about to show a window or open System Settings: macOS may move you to it,
+    /// and that is wanted. Changes during the next few seconds are allowed.
+    private var suppressedUntil: TimeInterval = 0
+    var isSuppressed: Bool { now() < suppressedUntil }
+    func suppressForOwnUI(_ reason: String, seconds: TimeInterval = 4) {
+        suppressedUntil = max(suppressedUntil, now() + seconds)
+        Log.decision.info("allowing space changes for \(Int(seconds))s: \(reason, privacy: .public)")
+    }
+
+    // MARK: Decision
+
+    private func handle(_ change: SpaceChange) {
+        // 1. Our own switch-back (and intermediate steps of a multi-step ⌃arrow walk).
+        if let p = pendingSelfSwitch, p.displayID == change.displayID, change.at < p.deadline {
+            Log.decision.debug("self-induced change \(change.description, privacy: .public) — ignored")
+            return
+        }
+        // 2. Global gates.
+        guard settings.protectionEnabled else { return log(.ignored, "protection off", change, nil) }
+        if isPaused { return log(.ignored, "paused (\(Int(pauseRemaining))s left)", change, nil) }
+        if change.at < settleUntil { return log(.ignored, "settling after wake/display change", change, nil) }
+        if isSuppressed { return log(.allowed, "SpaceGuard opened a window / System Settings", change, nil) }
+        // 3. Topology cases that are never "unwanted".
+        guard change.fromSpaceStillExists else {
+            focusGuard.syncAnchorToFrontmost()
+            return log(.allowed, "previous space was destroyed (full-screen exit?)", change, nil)
+        }
+        if change.toSpaceIsNew {
+            focusGuard.syncAnchorToFrontmost()
+            return log(.allowed, "destination is a brand-new space (app entered full screen)", change, nil)
+        }
+
+        // 4. Give the didActivateApplication notification a moment to arrive, then classify.
+        DispatchQueue.main.asyncAfter(deadline: .now() + settings.decisionDelay) { [weak self] in
+            self?.classify(change)
+        }
+    }
+
+    private func classify(_ change: SpaceChange) {
+        let nav = input.timeSinceNavigation(at: change.at)
+        let any = input.timeSinceAny(at: change.at)
+        let trigger = activations.trigger(around: change.at)
+        lastTrigger = trigger
+        let inputDesc = "nav=\(nav.ms)(\(input.lastNavigation?.kind.rawValue ?? "-")) any=\(any.ms)(\(input.lastAny?.kind.rawValue ?? "-"))"
+
+        if !input.isRunning {
+            return log(.ignored, "no input monitor (permission missing) — cannot tell user from app", change, trigger)
+        }
+        if nav < settings.navWindow {
+            focusGuard.syncAnchorToFrontmost()
+            return log(.allowed, "user navigation \(inputDesc)", change, trigger)
+        }
+        if !settings.strictInput, any < settings.inputWindow {
+            focusGuard.syncAnchorToFrontmost()
+            return log(.allowed, "recent user input (non-strict) \(inputDesc)", change, trigger)
+        }
+        if !settings.isProtected(against: trigger?.bundleID) {
+            focusGuard.syncAnchorToFrontmost()
+            return log(.allowed, "app is not protected by the app list \(inputDesc)", change, trigger)
+        }
+        let key = trigger?.bundleID ?? "unknown"
+        if let until = backoffUntil[key], now() < until {
+            return log(.ignored, "backing off from \(key) (tug-of-war guard)", change, trigger)
+        }
+        // A pulled window means prevention worked but macOS switched anyway; still revert.
+        if let p = pull.lastPull, now() - p.time < 1.0 {
+            Log.decision.info("note: window was pulled \((now() - p.time).ms) ago, Space still changed")
+        }
+        if settings.logOnly { return log(.wouldRevert, "automatic switch \(inputDesc)", change, trigger) }
+
+        revert(change, trigger: trigger, reason: "automatic switch \(inputDesc)")
+    }
+
+    private func revert(_ change: SpaceChange, trigger: ActivationRecord?, reason: String) {
+        guard let fresh = watcher.peek(), let target = fresh.space(change.fromID) else {
+            return log(.failed, "previous space vanished before revert", change, trigger)
+        }
+        // If the user already moved on (e.g. pressed ⌃→ during the decision delay), don't fight.
+        if let cur = fresh.display(change.displayID)?.currentSpaceID, cur != change.toID {
+            return log(.ignored, "space changed again before revert", change, trigger)
+        }
+        let methods = switcher.candidateMethods(to: target, from: fresh.space(change.toID),
+                                                allowInstantSwipe: settings.instantSwitchBack,
+                                                allowCGS: settings.allowCGSSwitchFallback)
+        guard !methods.isEmpty else {
+            return log(.failed, "no usable switch method — enable Mission Control shortcuts", change, trigger)
+        }
+        noteRevert(for: trigger?.bundleID ?? "unknown")
+        runSwitch(methods, index: 0, targetID: target.id, change: change, trigger: trigger, reason: reason, started: now())
+    }
+
+    /// Extend the self-switch guard; never shortened, never cleared early (late notifications exist).
+    private func guardSelfSwitch(_ displayID: String, _ target: CGSSpaceID, until deadline: TimeInterval) {
+        let d = max(deadline, pendingSelfSwitch?.displayID == displayID ? pendingSelfSwitch!.deadline : 0)
+        pendingSelfSwitch = (displayID, target, d)
+    }
+
+    /// Drive one switch method to completion by polling the real Space state every 50 ms.
+    /// `instantDockSwipe` and `arrowShortcut` walk ONE step at a time: post, wait for the step to land,
+    /// recompute from a fresh snapshot (Spaces may have been reordered), post again.
+    private func runSwitch(_ methods: [SwitchMethod], index: Int, targetID: CGSSpaceID, change: SpaceChange,
+                           trigger: ActivationRecord?, reason: String, started: TimeInterval) {
+        let method = methods[index]
+        let display = change.displayID
+        guard let snap = watcher.peek(), let target = snap.space(targetID),
+              let curID = snap.display(display)?.currentSpaceID else {
+            return log(.failed, "lost track of spaces during revert", change, trigger)
+        }
+        let steps = snap.space(curID).map { abs($0.indexOnDisplay - target.indexOnDisplay) } ?? 1
+        let timeout: TimeInterval
+        switch method {
+        case .instantDockSwipe: timeout = 0.45 * Double(max(1, steps))
+        case .cgsPrivate:       timeout = 0.6
+        default:                timeout = 3.0 + 1.2 * Double(max(0, steps - 1))
+        }
+        let deadline = now() + timeout
+        guardSelfSwitch(display, targetID, until: deadline + 1.0)
+
+        var lastSeen = curID
+        var lastPress = now()
+        var presses = 1
+        guard switcher.perform(method, to: target, from: snap.space(curID)) else {
+            return next("could not perform \(method.rawValue)")
+        }
+
+        func tick() {
+            guard let s = watcher.peek(), let cur = s.display(display)?.currentSpaceID, let tgt = s.space(targetID) else {
+                return next("spaces unavailable")
+            }
+            if cur == targetID {
+                if method == .instantDockSwipe { switcher.recordInstantSwipeResult(succeeded: true) }
+                // Done: shrink the guard to a short tail (late notifications arrive within ~60 ms),
+                // so a NEW jump right after this one is handled instead of ignored.
+                pendingSelfSwitch = (display, targetID, now() + 0.6)
+                watcher.resync(reason: "revert done")
+                focusGuard.restoreAnchorFocus()
+                return log(.reverted, "\(reason) via \(method.rawValue) (\(presses) step\(presses == 1 ? "" : "s")) in \((now() - started).ms)", change, trigger)
+            }
+            if now() > deadline {
+                if method == .instantDockSwipe { switcher.recordInstantSwipeResult(succeeded: false) }
+                return next("\(method.rawValue) did not reach \(targetID) (at \(cur))")
+            }
+            let landed = cur != lastSeen
+            let stalled = method != .instantDockSwipe && now() - lastPress > 1.6 && presses < 2
+            let isStepMethod = (method == .arrowShortcut || method == .instantDockSwipe)
+            if (isStepMethod && (landed || stalled)) || (method == .desktopShortcut && stalled) {
+                lastSeen = cur; lastPress = now(); presses += 1
+                Log.switcher.debug("\(landed ? "step landed" : "press stalled", privacy: .public) at \(cur); stepping again")
+                _ = switcher.perform(method, to: tgt, from: s.space(cur))
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: tick)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: tick)
+
+        func next(_ why: String) {
+            Log.switcher.error("\(why, privacy: .public)")
+            if index + 1 < methods.count {
+                runSwitch(methods, index: index + 1, targetID: targetID, change: change, trigger: trigger, reason: reason, started: started)
+            } else {
+                // Keep a 2.5 s tail guard on failure: if the Dock executes our queued shortcut late
+                // and lands on targetID, don't mistakenly revert the user back to the wrong Space!
+                pendingSelfSwitch = (display, targetID, now() + 2.5)
+                watcher.resync(reason: "revert failed")
+                log(.failed, "all switch methods failed (\(methods.map(\.rawValue).joined(separator: ","))): \(why)", change, trigger)
+            }
+        }
+    }
+
+
+    /// 3 reverts for the same app within 6 s → stop reverting that app for 10 s.
+    private func noteRevert(for key: String) {
+        let t = now()
+        var h = (revertHistory[key] ?? []).filter { t - $0 < 6 }
+        h.append(t)
+        revertHistory[key] = h
+        if h.count >= 3 {
+            backoffUntil[key] = t + 10
+            revertHistory[key] = []
+            Log.decision.notice("tug-of-war with \(key, privacy: .public): backing off for 10s")
+        }
+    }
+
+    private func log(_ verdict: DecisionEvent.Verdict, _ reason: String, _ change: SpaceChange, _ trigger: ActivationRecord?) {
+        let msg = "\(verdict.rawValue) \(change.description) trigger=\(trigger?.description ?? "-") — \(reason)"
+        switch verdict {
+        case .reverted, .wouldRevert: Log.decision.notice("\(msg, privacy: .public)")
+        case .failed: Log.decision.error("\(msg, privacy: .public)")
+        default: Log.decision.notice("\(msg, privacy: .public)")
+        }
+        recentEvents.insert(DecisionEvent(date: Date(), verdict: verdict, reason: reason,
+                                          appName: trigger?.name, bundleID: trigger?.bundleID), at: 0)
+        if recentEvents.count > 20 { recentEvents.removeLast() }
+    }
+}

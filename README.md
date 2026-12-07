@@ -1,0 +1,128 @@
+<p align="center">
+  <img src="assets/icon.png" width="128" height="128" alt="Kalmor App Icon" />
+</p>
+
+<h1 align="center">Kalmor</h1>
+
+<p align="center">
+  <strong>Calm armor for macOS.</strong><br/>
+  One lightweight, native Swift menu-bar utility that tames Spaces, external monitors, windows, clipboard history, mice, keyboards, and Finder — with <strong>SIP enabled</strong>.
+</p>
+
+<p align="center">
+  <a href="https://github.com/YldzBerkay/kalmor/releases/latest">
+    <img src="https://img.shields.io/github/v/release/YldzBerkay/kalmor?style=for-the-badge&color=2ea043&label=Download" alt="Download Latest Release" />
+  </a>
+  <img src="https://img.shields.io/badge/macOS-14%2B%20(Sonoma%20%E2%86%92%20Tahoe)-1f6feb?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 14+" />
+  <img src="https://img.shields.io/badge/Apple%20Silicon-Native-7c3aed?style=for-the-badge&logo=apple&logoColor=white" alt="Apple Silicon Native" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-Noncommercial%20(Personal%20Use)-orange?style=for-the-badge" alt="Noncommercial License" />
+  </a>
+  <a href="https://buymeacoffee.com/yberkayarda">
+    <img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me a Coffee" />
+  </a>
+</p>
+
+<p align="center">
+  <img src="assets/preview-banner.png" width="100%" alt="Kalmor Showcase — Windows, Displays & DDC/CI, Guard & Tools" />
+</p>
+
+---
+
+## Why Kalmor?
+
+macOS is amazing — until a background process yanks you out of your full-screen app to Desktop 1, your external monitor ignores your brightness keys, your mouse scrolls backwards, Finder refuses to `⌘X` cut-and-paste, and you need **six different menu-bar apps** just to feel at home.
+
+**Kalmor** replaces all of them in a single, zero-bloat native Swift/SwiftUI app designed for **macOS 14–27 (including Tahoe Liquid Glass)** — with **System Integrity Protection (SIP) kept 100% enabled**.
+
+| What Kalmor Solves | Replaces |
+|---|---|
+| **Space & Focus Guard** — Blocks background apps/new tabs from stealing focus or sliding your desktop (distinguishes your own launches via `ppid` + input intent, instant zero-animation switch-back) | StayHere, FocusGuard |
+| **External Monitor Control** — Hardware brightness, contrast, volume & mute over Apple Silicon **DDC/CI (`IOAVService`)** + native Apple display control + smooth software dimming fallback + media keys & native OSD | MonitorControl |
+| **Window Snapping & Management** — 21 Rectangle/Magnet layouts, drag-to-edge translucent preview, customizable shortcuts, **Smart Green Button** (maximize instead of fullscreen), **Auto-Quit** on last window close | Rectangle, Magnet, SwiftQuit |
+| **Clipboard History** — Searchable text, code & **screenshot/image** history (`⌃⌥V`) with pinning; automatically ignores password managers (1Password, Bitwarden, Keychain) | Maccy |
+| **External Mouse & Keyboard Fixes** — Reverses **only** external mouse wheel scroll (keeps Apple Trackpad natural!), mouse side buttons (Back/Forward), Windows-style `Home`/`End` keys | Mos, LinearMouse |
+| **Finder Enhancer** — Real Windows-style `⌘X → ⌘V` cut & paste in Finder + one-click *Folders on Top*, *Show Hidden Files*, and *Path Bar* | XtraFinder |
+
+---
+
+## Download & Install
+
+1. Download the latest **`Kalmor.dmg`** from [**GitHub Releases**](https://github.com/YldzBerkay/kalmor/releases/latest).
+2. Open `Kalmor.dmg` and drag **Kalmor** into your **Applications** folder.
+3. Launch **Kalmor** from Applications.
+   > *First launch note:* Since Kalmor is an indie open-source app signed for local/personal distribution, if macOS Gatekeeper asks on first open, right-click the app → **Open** (or allow it in **System Settings › Privacy & Security**).
+4. Follow the built-in Setup checklist to grant **Accessibility** and **Input Monitoring** permissions.
+
+---
+
+## How to Use
+
+Click the **Kalmor** icon in your menu bar (or use `⌘1`–`⌘4` inside the popover to jump between tabs):
+
+- **Windows (`⌘1`)**: Snap windows via **drag-to-edge** (with translucent preview) or keyboard shortcuts, toggle **Smart Green Button** (`⌥ + click` still enters native Fullscreen), and toggle **Auto-Quit on Last Window Close**.
+- **Guard (`⌘2`)**: Keep your focus and Space locked when background scripts, popups, or browser tabs try to steal attention. Press **`⌃⌥⌘P`** anytime to pause protection for 30 seconds.
+- **Displays (`⌘3`)**: Adjust brightness, contrast, and speaker volume on built-in & external monitors with native Control Center sliders or your Mac keyboard's F1/F2/F10–F12 keys.
+- **Tools (`⌘4`)**: Access your **Clipboard History** (text + screenshots), toggle **External Mouse Reverse Scroll**, **Side Buttons**, **Windows `Home`/`End`**, and **Finder `⌘X → ⌘V`** & tweaks.
+
+### Default Keyboard Shortcuts *(100% Customizable in Customize › Shortcuts)*
+
+| Action | Default Shortcut |
+|---|---|
+| Left / Right / Top / Bottom Half | `⌃ ⌥ ←` / `⌃ ⌥ →` / `⌃ ⌥ ↑` / `⌃ ⌥ ↓` |
+| Maximize / Center / Restore | `⌃ ⌥ ↵` / `⌃ ⌥ C` / `⌃ ⌥ ⌫` |
+| Quarters (Top-Left, Top-Right, Bottom-Left, Bottom-Right) | `⌃ ⌥ U` / `⌃ ⌥ I` / `⌃ ⌥ J` / `⌃ ⌥ K` |
+| Thirds (First / Center / Last / First Two / Last Two) | `⌃ ⌥ D` / `⌃ ⌥ F` / `⌃ ⌥ G` / `⌃ ⌥ E` / `⌃ ⌥ T` |
+| Maximize Height / Smaller / Larger | `⌃ ⌥ ⇧ ↑` / `⌃ ⌥ -` / `⌃ ⌥ +` |
+| Move Window to Next / Previous Display | `⌃ ⌥ ⌘ →` / `⌃ ⌥ ⌘ ←` |
+| Active Display Brightness Up / Down | `⌃ ⌥ ⌘ ↑` / `⌃ ⌥ ⌘ ↓` |
+| Searchable Clipboard History Popup | `⌃ ⌥ V` |
+| Pause / Resume Space Guard (30s) | `⌃ ⌥ ⌘ P` |
+
+---
+
+## Languages & Contributing
+
+Kalmor ships with **English** and **Türkçe** out of the box (automatically matching your macOS language, or switchable anytime in **Customize › General › App Language**).
+
+**Want Kalmor in your own language?**
+We would love your help! Fork the repo, add your language code to `AppLanguage` and your translation dictionary to `communityTranslations` in [`SpaceGuard/Sources/Support/L10n.swift`](SpaceGuard/Sources/Support/L10n.swift), and open a **Pull Request**!
+
+Bug fixes, new window layouts, and macOS QoL improvements are always welcome too.
+
+---
+
+## Build from Source
+
+Requires **macOS 14+** and **Xcode 16+**.
+
+```bash
+git clone https://github.com/YldzBerkay/kalmor.git
+cd kalmor
+./scripts/build-dmg.sh
+```
+
+Or open `SpaceGuard.xcodeproj` in Xcode and press `⌘R`.
+
+---
+
+## Support the Project
+
+<p align="center">
+  <a href="https://buymeacoffee.com/yberkayarda">
+    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="217" alt="Buy Me A Coffee" />
+  </a>
+</p>
+
+> *"If Kalmor just saved your sanity from macOS yanking you across three Spaces mid-sentence — or spared you from buying 6 separate menu-bar apps — consider fueling the developer with a coffee! Warning: caffeine directly converts into fewer macOS annoyances and more questionable late-night commits."* ☕️😄
+>
+> 👉 **[buymeacoffee.com/yberkayarda](https://buymeacoffee.com/yberkayarda)**
+
+---
+
+## License
+
+Kalmor is released under the **[PolyForm Noncommercial License 1.0.0](LICENSE)**.
+
+- **You CAN:** Download, use for free for personal & non-commercial purposes, inspect the source code, fork, modify, and contribute Pull Requests.
+- **You CANNOT:** Sell, resell, rebrand for sale, distribute on any paid store, or use this software or derivative works for commercial purposes without written permission from the author (**Berkay Arda Yıldız**).

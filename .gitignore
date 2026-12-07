@@ -1,0 +1,17 @@
+# Build outputs & Xcode DerivedData
+build/
+.build/
+DerivedData/
+*.dmg
+*.dSYM/
+
+# Xcode user state
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+
+# macOS system files
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
