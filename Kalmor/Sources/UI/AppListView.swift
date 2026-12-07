@@ -180,7 +180,7 @@ struct AppListView: View {
                             if isRec {
                                 Text(L10n.t("Tuşlara basın…", en: "Press keys…"))
                                     .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(UIStyle.accent)
                             } else if let combo {
                                 KeycapBadges(tokens: combo.keyTokens)
                             } else {
@@ -192,11 +192,11 @@ struct AppListView: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3.5)
                         .frame(minWidth: 120)
-                        .background(isRec ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.05),
+                        .background(isRec ? UIStyle.accent.opacity(0.18) : Color.primary.opacity(0.05),
                                     in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .stroke(isRec ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: 1)
+                                .stroke(isRec ? UIStyle.accent : Color.primary.opacity(0.08), lineWidth: 1)
                         )
                     }
                     .buttonStyle(.plain)

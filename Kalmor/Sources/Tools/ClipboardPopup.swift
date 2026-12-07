@@ -44,7 +44,7 @@ final class ClipboardPopupController {
             onCancel: { [weak self] in
                 self?.close(restorePrevious: true)
             }
-        ))
+        ).tint(UIStyle.accent))
         host.frame = NSRect(origin: .zero, size: size)
         panel.contentView = host
 
@@ -203,7 +203,7 @@ private struct ClipboardPopupView: View {
                                 .background(rowBackground(selected: isSel, hovered: isHov))
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .stroke(isSel ? Color.accentColor.opacity(0.38) : Color.clear, lineWidth: 0.6)
+                                        .stroke(isSel ? UIStyle.accent.opacity(0.38) : Color.clear, lineWidth: 0.6)
                                 )
                                 .contentShape(Rectangle())
                                 .id(idx)
@@ -268,7 +268,7 @@ private struct ClipboardPopupView: View {
 
     private func rowBackground(selected: Bool, hovered: Bool) -> some View {
         let color: Color = {
-            if selected { return Color.accentColor.opacity(scheme == .dark ? 0.28 : 0.18) }
+            if selected { return UIStyle.accent.opacity(scheme == .dark ? 0.28 : 0.18) }
             if hovered  { return scheme == .dark ? .white.opacity(0.08) : .black.opacity(0.055) }
             return .clear
         }()

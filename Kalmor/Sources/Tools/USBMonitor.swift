@@ -296,9 +296,9 @@ private struct USBPeekHUDView: View {
     let onEject: () -> Void
 
     private var accentColor: Color {
-        if device.isSlowCable { return .orange }
-        if device.speedCode >= 6 { return .cyan }
-        return .green
+        if device.isSlowCable { return UIStyle.amber }
+        if device.speedCode >= 6 { return UIStyle.accent }
+        return UIStyle.Tile.green
     }
 
     var body: some View {

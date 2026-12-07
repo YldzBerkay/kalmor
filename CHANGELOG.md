@@ -9,6 +9,17 @@ All notable changes to Kalmor are documented here.
 - **More display controls.** Every display card now includes a **Contrast** slider (hardware DDC `0x12` or ColorSync-preserving software contrast), a 1-click **Reset Colors (`↺`)** button (`CGDisplayRestoreColorSyncSettings()`), and an expandable **More** section with **Warmth / Night Tint** and DDC **Input Source** switching (`HDMI 1`, `HDMI 2`, `DP 1`, `USB-C`).
 - **Polished DMG installer.** Custom Retina `@2x` background artwork, pixel-centered icons, and off-canvas hidden files.
 
+## [Unreleased]
+
+### Changed
+- **Refreshed design.** A calm teal accent replaces the system blue across the popover, sliders, toggles, clipboard panel, snap preview and HUDs. Rows use System-Settings-style solid icon tiles.
+  - The popover header shows the app icon, a status pill and a Customize (⌘,) button.
+  - Tabs show their ⌘1–⌘4 shortcuts.
+  - The Guard tab opens with a master **Space & Focus Guard** card.
+  - Recent events get verdict chips.
+  - The footer holds Diagnostics & Logs, Setup and Quit ⌘Q.
+- README: new banner (light and dark), a 32-second demo GIF/MP4, popover screens, the clipboard panel and the HUDs.
+
 ## [1.0.3] — 2026-12-07
 
 ### Fixed

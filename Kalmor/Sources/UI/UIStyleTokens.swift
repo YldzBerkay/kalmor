@@ -7,6 +7,79 @@ enum UIStyle {
     static let panelRadius: CGFloat = 16
     static let tabTrackRadius: CGFloat = 10
     static let tabPillRadius: CGFloat = 8
+
+    /// Brand accent: muted teal. Used only for active states (toggles on, sliders, selected tab, "Guarding").
+    static let accent = Color(red: 0x4F / 255, green: 0xB3 / 255, blue: 0xA5 / 255)
+    static let amber = Color(red: 0xE9 / 255, green: 0xA2 / 255, blue: 0x3B / 255)
+
+    /// System-Settings-style icon tile palette (slightly muted, warm-neutral friendly).
+    enum Tile {
+        static let blue   = Color(red: 0x4F / 255, green: 0x8C / 255, blue: 0xF0 / 255)
+        static let purple = Color(red: 0x9A / 255, green: 0x78 / 255, blue: 0xE0 / 255)
+        static let orange = Color(red: 0xE8 / 255, green: 0x96 / 255, blue: 0x3C / 255)
+        static let green  = Color(red: 0x5B / 255, green: 0xBF / 255, blue: 0x72 / 255)
+        static let red    = Color(red: 0xE0 / 255, green: 0x62 / 255, blue: 0x5A / 255)
+        static let indigo = Color(red: 0x6E / 255, green: 0x72 / 255, blue: 0xD8 / 255)
+        static let pink   = Color(red: 0xE0 / 255, green: 0x66 / 255, blue: 0x8A / 255)
+        static let gray   = Color(red: 0x8E / 255, green: 0x8E / 255, blue: 0x93 / 255)
+
+        /// Maps the legacy SwiftUI system colors used across the views onto the tile palette.
+        static func from(_ c: Color) -> Color {
+            switch c {
+            case .blue, .cyan:   return blue
+            case .purple:        return purple
+            case .orange, .yellow: return orange
+            case .green, .mint:  return green
+            case .red:           return red
+            case .indigo:        return indigo
+            case .pink:          return pink
+            case .teal:          return UIStyle.accent
+            case .gray, .secondary: return gray
+            default:             return c
+            }
+        }
+    }
+}
+
+// MARK: - Solid Icon Tile (System Settings style)
+
+/// Rounded square filled with a solid tint and a white SF Symbol, as in System Settings rows.
+struct IconTile: View {
+    let symbol: String
+    let color: Color
+    var size: CGFloat = 24
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.5, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(
+                RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+                    .fill(UIStyle.Tile.from(color).gradient)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+                    .strokeBorder(.white.opacity(0.22), lineWidth: 0.5)
+            )
+    }
+}
+
+// MARK: - Status / Verdict Chip
+
+struct StatusChip: View {
+    let text: String
+    let color: Color
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2.5)
+            .background(color.opacity(0.17), in: Capsule())
+            .lineLimit(1)
+    }
 }
 
 // MARK: - Adaptive Control Center Card Background
@@ -153,7 +226,7 @@ struct HoverPillButtonStyle: ButtonStyle {
                 return .clear
             }
             if isActive {
-                return Color.accentColor.opacity(isHovered ? 0.24 : 0.17)
+                return UIStyle.accent.opacity(isHovered ? 0.24 : 0.17)
             }
             if configuration.isPressed {
                 return scheme == .dark ? .white.opacity(0.15) : .black.opacity(0.11)
@@ -166,7 +239,7 @@ struct HoverPillButtonStyle: ButtonStyle {
 
         let fg: Color = {
             if isDestructive && (isHovered || configuration.isPressed) { return .red }
-            if isActive { return .accentColor }
+            if isActive { return UIStyle.accent }
             return .primary
         }()
 

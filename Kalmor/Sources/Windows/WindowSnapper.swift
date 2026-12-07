@@ -133,10 +133,10 @@ final class SnapPreviewOverlay {
 private struct SnapOverlayView: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(Color.accentColor.opacity(0.18))
+            .fill(UIStyle.accent.opacity(0.18))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.75), lineWidth: 2)
+                    .strokeBorder(UIStyle.accent.opacity(0.75), lineWidth: 2)
             )
             .background(.ultraThinMaterial.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }

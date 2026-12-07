@@ -16,7 +16,7 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
         let currentTitle = titleProvider()
         NotificationCenter.default.post(name: .kalmorWillShowOwnUI, object: currentTitle)
         if window == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: makeContent()))
+            let w = NSWindow(contentViewController: NSHostingController(rootView: makeContent().tint(UIStyle.accent)))
             w.title = currentTitle
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false

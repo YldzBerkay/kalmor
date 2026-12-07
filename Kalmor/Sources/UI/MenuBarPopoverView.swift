@@ -141,6 +141,7 @@ struct MenuBarPopoverView: View {
         // NOTE: No .background(.ultraThinMaterial) here — NSPopover provides native vibrancy (macOS 14–15)
         // and native Liquid Glass (macOS 26/27 Tahoe) automatically without double-blur muddiness.
         .frame(width: 404)
+        .tint(UIStyle.accent)
         .onReceive(timer) { tick in
             if controller.isPaused { nowTick = tick }
         }
@@ -162,23 +163,16 @@ struct MenuBarPopoverView: View {
     private var headerSection: some View {
         let _ = nowTick
         return HStack(spacing: 8) {
-            Image(systemName: statusSymbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(statusColor)
-                .frame(width: 26, height: 26)
-                .background(statusColor.opacity(0.16), in: Circle())
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 24, height: 24)
 
             Text("Kalmor")
                 .font(.system(size: 14.5, weight: .semibold))
                 .lineLimit(1)
 
-            Text(statusBadge)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(statusColor)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(statusColor.opacity(0.14), in: Capsule())
-                .lineLimit(1)
+            StatusChip(text: statusBadge, color: statusColor)
 
             Spacer(minLength: 4)
 
@@ -199,11 +193,17 @@ struct MenuBarPopoverView: View {
             .help(L10n.t("Korumayı 30 sn duraklat / devam et (\(GlobalHotKey.defaultDisplay))",
                          en: "Pause / resume protection for 30s (\(GlobalHotKey.defaultDisplay))"))
 
-            Toggle("", isOn: $settings.protectionEnabled)
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .labelsHidden()
-                .help(L10n.t("Masaüstü & odak korumasını aç / kapat", en: "Toggle Space & focus protection"))
+            Button {
+                onClose()
+                onOpenSettings()
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .frame(width: 26, height: 26)
+            }
+            .buttonStyle(HoverPillButtonStyle(restingFill: true, cornerRadius: 13))
+            .keyboardShortcut(",", modifiers: .command)
+            .help(L10n.t("Özelleştir (⌘,)", en: "Customize (⌘,)"))
         }
     }
 
@@ -218,11 +218,14 @@ struct MenuBarPopoverView: View {
                         activeTab = tab
                     }
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 10.5, weight: .semibold))
+                    HStack(spacing: 3) {
                         Text(tab.title)
                             .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        Text("⌘\(String(tab.keyEquivalent.character))")
+                            .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                            .foregroundStyle(.tertiary)
                             .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity)
@@ -250,9 +253,9 @@ struct MenuBarPopoverView: View {
     private var statusColor: Color {
         if !settings.protectionEnabled { return .secondary }
         if !Permissions.allGranted { return .red }
-        if controller.isPaused { return .orange }
-        if settings.logOnly { return .blue }
-        return .green
+        if controller.isPaused { return UIStyle.amber }
+        if settings.logOnly { return UIStyle.Tile.blue }
+        return UIStyle.accent
     }
 
     private var statusSymbol: String {
@@ -459,6 +462,7 @@ struct MenuBarPopoverView: View {
 
     private var protectionTabContent: some View {
         VStack(alignment: .leading, spacing: 11) {
+            guardHeroCard
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     sectionHeader(L10n.t("MASAÜSTÜ & ODAK KORUMASI", en: "SPACE & FOCUS GUARD"), icon: "shield.lefthalf.filled")
@@ -531,6 +535,31 @@ struct MenuBarPopoverView: View {
             }
             .controlCenterCard()
         }
+    }
+
+    // MARK: - Guard hero card (master switch)
+
+    private var guardHeroCard: some View {
+        HStack(alignment: .top, spacing: 11) {
+            IconTile(symbol: "shield.lefthalf.filled", color: settings.protectionEnabled ? UIStyle.accent : UIStyle.Tile.gray, size: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.t("Masaüstü & Odak Koruması", en: "Space & Focus Guard"))
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .lineLimit(1)
+                Text(L10n.t("Bir uygulama seni başka masaüstüne çekmeye çalıştığında çalıştığın yerde kalmanı sağlar.",
+                            en: "Keeps you on the Space you're working in when an app tries to pull you away."))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            Toggle("", isOn: $settings.protectionEnabled)
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .help(L10n.t("Masaüstü & odak korumasını aç / kapat", en: "Toggle Space & focus protection"))
+        }
+        .padding(12)
+        .controlCenterCard()
     }
 
     // MARK: - TAB 3: Ekranlar
@@ -689,10 +718,10 @@ struct MenuBarPopoverView: View {
                             HStack(spacing: 8) {
                                 Image(systemName: "magnifyingglass")
                                     .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(UIStyle.accent)
                                 Text(L10n.t("Tüm Pano Geçmişinde Ara", en: "Search All Clipboard History"))
                                     .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(UIStyle.accent)
                                     .lineLimit(1)
                                 Spacer()
                                 if let combo = shortcuts.combo(for: .clipboardHistory) {
@@ -1025,34 +1054,36 @@ struct MenuBarPopoverView: View {
     }
 
     private func eventRow(_ ev: DecisionEvent) -> some View {
-        HStack(spacing: 7) {
-            Circle()
-                .fill(eventColor(ev.verdict))
-                .frame(width: 7, height: 7)
-            Text(ev.appName ?? "Bilinmeyen")
-                .font(.system(size: 12, weight: .medium))
-                .lineLimit(1)
-            Text("· \(eventLabel(ev.verdict))")
-                .font(.system(size: 11.5))
-                .foregroundStyle(eventColor(ev.verdict))
-                .lineLimit(1)
+        let name = ev.appName ?? L10n.t("Bilinmeyen", en: "Unknown")
+        return HStack(spacing: 9) {
+            Text(String(name.prefix(1)).uppercased())
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(RoundedRectangle(cornerRadius: 6.5, style: .continuous).fill(eventColor(ev.verdict).gradient))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                Text(Self.timeFormatter.string(from: ev.date))
+                    .font(.system(size: 10.5).monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
             Spacer(minLength: 4)
-            Text(Self.timeFormatter.string(from: ev.date))
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(.secondary)
+            StatusChip(text: eventLabel(ev.verdict), color: eventColor(ev.verdict))
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6.5)
+        .padding(.vertical, 5.5)
         .help(ev.reason)
     }
 
     private func eventColor(_ v: DecisionEvent.Verdict) -> Color {
         switch v {
-        case .reverted:    return .green
-        case .wouldRevert: return .blue
-        case .allowed:     return .secondary
-        case .ignored:     return .secondary
-        case .failed:      return .red
+        case .reverted:    return UIStyle.accent
+        case .wouldRevert: return UIStyle.Tile.blue
+        case .allowed:     return UIStyle.Tile.gray
+        case .ignored:     return UIStyle.Tile.gray
+        case .failed:      return UIStyle.Tile.red
         }
     }
 
@@ -1115,55 +1146,57 @@ struct MenuBarPopoverView: View {
     // MARK: - Clean Airy Footer (⌘, Settings · ⌘Q Quit)
 
     private var footerSection: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             Button {
-                onClose()
-                onOpenSettings()
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                    activeTab = .protection
+                    showDiagnostics = true
+                }
             } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: "slider.horizontal.3")
+                    Image(systemName: "doc.text.magnifyingglass")
+                        .font(.system(size: 11, weight: .medium))
+                    Text(L10n.t("Tanılama & Loglar", en: "Diagnostics & Logs"))
                         .font(.system(size: 11.5, weight: .medium))
-                    Text(L10n.t("Özelleştir", en: "Customize"))
-                        .font(.system(size: 12, weight: .medium))
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5.5)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
             }
             .buttonStyle(HoverPillButtonStyle(cornerRadius: 7))
-            .keyboardShortcut(",", modifiers: .command)
 
-            if !Permissions.allGranted {
-                Button {
-                    onClose()
-                    onOpenSetup()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.orange)
-                        Text("Kurulum")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5.5)
+            Button {
+                onClose()
+                onOpenSetup()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: Permissions.allGranted ? "checkmark" : "exclamationmark.triangle.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(Permissions.allGranted ? Color.secondary : UIStyle.amber)
+                    Text(L10n.t("Kurulum", en: "Setup"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Permissions.allGranted ? Color.secondary : Color.primary)
                 }
-                .buttonStyle(HoverPillButtonStyle(cornerRadius: 7))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
             }
+            .buttonStyle(HoverPillButtonStyle(cornerRadius: 7))
 
             Spacer()
 
             Button {
                 NSApp.terminate(nil)
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: 5) {
                     Image(systemName: "power")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 10.5, weight: .semibold))
                     Text(L10n.t("Çık", en: "Quit"))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 11.5, weight: .medium))
+                    KeycapBadges(tokens: ["⌘Q"], fontSize: 9)
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5.5)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
             }
             .buttonStyle(HoverPillButtonStyle(isDestructive: true, cornerRadius: 7))
             .keyboardShortcut("q", modifiers: .command)
@@ -1174,14 +1207,7 @@ struct MenuBarPopoverView: View {
     // MARK: - Shared Helpers
 
     private func iconBadge(_ icon: String, color: Color) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                .fill(color.opacity(0.16))
-                .frame(width: 23, height: 23)
-            Image(systemName: icon)
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(color)
-        }
+        IconTile(symbol: icon, color: color)
     }
 
     private func sectionHeader(_ title: String, icon: String) -> some View {
@@ -1243,14 +1269,7 @@ private struct TappableToggleRow: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                    .fill(iconColor.opacity(0.16))
-                    .frame(width: 23, height: 23)
-                Image(systemName: icon)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(iconColor)
-            }
+            IconTile(symbol: icon, color: iconColor)
             Text(title)
                 .font(.system(size: 12.5, weight: .medium))
                 .lineLimit(1)
@@ -1315,7 +1334,7 @@ private struct ClipboardPreviewRow: View {
                 if isHovered {
                     Text(L10n.t("Yapıştır", en: "Paste"))
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(UIStyle.accent)
                 } else if let app = item.sourceApp {
                     Text(app)
                         .font(.system(size: 11))
@@ -1560,7 +1579,7 @@ private struct ControlCenterSlider: View {
 
                     // Fill capsule
                     Capsule()
-                        .fill(Color.white)
+                        .fill(UIStyle.accent.gradient)
                         .frame(width: fillWidth, height: height)
                         .overlay(Capsule().stroke(Color.black.opacity(0.12), lineWidth: 0.5))
                         .shadow(color: .black.opacity(0.12), radius: 1.5, x: 0, y: 0.5)

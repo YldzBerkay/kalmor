@@ -316,8 +316,8 @@ private struct PowerPeekHUDView: View {
     let snapshot: BatterySnapshot
 
     private var accentColor: Color {
-        if snapshot.isPluggedIn { return .green }
-        return snapshot.percentage <= 20 ? .orange : .cyan
+        if snapshot.isPluggedIn { return UIStyle.Tile.green }
+        return snapshot.percentage <= 20 ? UIStyle.amber : UIStyle.accent
     }
 
     private var titleText: String {

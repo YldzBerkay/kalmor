@@ -27,12 +27,34 @@
 </p>
 
 <p align="center">
-  <img src="assets/kalmor-demo.gif" width="100%" alt="Kalmor Animated Demo — USB-C Speed & Battery HUD, Charger Wattage HUD, Smart Reminders, Window Snapping & DDC/CI Display Control" />
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.png" />
+    <img src="assets/banner.png" width="100%" alt="Kalmor — the Kalmor popover on the Guard tab, clipboard history and the USB-C link-speed HUD on macOS Tahoe" />
+  </picture>
 </p>
 
 <p align="center">
-  <img src="assets/preview-banner.png" width="100%" alt="Kalmor Showcase — Windows, Displays & DDC/CI, Guard & Tools" />
+  <img src="assets/kalmor-demo.gif" width="100%" alt="Kalmor demo — window snapping, Space &amp; Focus Guard, external display control, USB-C link speed, clipboard history and the charger HUD" />
+  <br/><sub>Prefer video? <a href="assets/kalmor-demo.mp4">Watch the 32-second demo (MP4)</a>.</sub>
 </p>
+
+<table>
+  <tr>
+    <td align="center"><img src="assets/screens/popover-windows.png" alt="Windows tab — drag-to-edge snapping and snap layouts" /><br/><sub><b>Windows</b> ⌘1</sub></td>
+    <td align="center"><img src="assets/screens/popover-guard.png" alt="Guard tab — Space &amp; Focus Guard with recent blocked events" /><br/><sub><b>Guard</b> ⌘2</sub></td>
+    <td align="center"><img src="assets/screens/popover-displays.png" alt="Displays tab — brightness, contrast and volume over DDC/CI" /><br/><sub><b>Displays</b> ⌘3</sub></td>
+    <td align="center"><img src="assets/screens/popover-tools.png" alt="Tools tab — clipboard, Finder, mouse &amp; keyboard tweaks" /><br/><sub><b>Tools</b> ⌘4</sub></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" width="55%"><img src="assets/screens/clipboard.png" alt="Clipboard history panel opened with Control-Option-V" /><br/><sub><b>Clipboard history</b> ⌃⌥V</sub></td>
+    <td align="center" width="45%"><img src="assets/screens/huds.png" alt="USB-C link speed, charger and slow-cable HUDs" /><br/><sub><b>USB-C &amp; charger HUDs</b></sub></td>
+  </tr>
+</table>
+
+<p align="center"><sub>Visuals are design renders of Kalmor's interface; the shipping app may differ slightly.</sub></p>
 
 ---
 
@@ -51,7 +73,7 @@ macOS is amazing — until a background process yanks you out of your full-scree
 | **External Mouse & Keyboard Fixes** | Reverses **only** external mouse wheel scroll (keeps Apple Trackpad natural!), mouse side buttons (Back/Forward), and Windows-style `Home`/`End` keys |
 | **Finder Enhancer** | Real Windows-style `⌘X → ⌘V` cut & paste in Finder + one-click *Folders on Top*, *Show Hidden Files*, and *Path Bar* |
 | **USB-C / Thunderbolt Speed Peek** | Event-driven 4-second Liquid Glass HUD showing real link speed (`480 Mbps` slow-cable warning vs `10–40 Gbps`), 10 GB transfer estimate, **live battery remaining time**, & 1-click Eject |
-| **Charger & Battery Power HUD** | Instant plug/unplug Liquid Glass HUD (`67W Charger Connected · 34m to full` / `On Battery · 5h 12m left`), live wattage (`±W`), battery health %, cycle count & temperature |
+| **Charger & Battery Power HUD** | Instant plug/unplug Liquid Glass HUD (`96W Charger Connected · 48m to full` or `On Battery · 5h 12m left`), live wattage (`±W`), battery health %, cycle count & temperature |
 | **Context-Aware Reminders & Screen Time** | Active screen-time nudges (pauses when away), per-app time limits, trigger-on-app-open reminders, and local-only daily screen time |
 
 ---
