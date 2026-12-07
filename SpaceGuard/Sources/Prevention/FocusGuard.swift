@@ -28,6 +28,8 @@ final class FocusGuard {
     var isUserNavigation: () -> Bool = { false }
     var isUserLaunchIntent: () -> Bool = { false }
     var isRecentGlobalHotkey: () -> Bool = { false }
+    var isRecentLeftClick: () -> Bool = { false }
+    var didClickNotificationBanner: () -> Bool = { false }
     var didUserClickApp: (pid_t) -> Bool = { _ in false }
     var isProtected: (String?) -> Bool = { _ in true }
     var onEvent: ((_ verdict: DecisionEvent.Verdict, _ reason: String, _ app: NSRunningApplication) -> Void)?
@@ -181,11 +183,16 @@ final class FocusGuard {
         }
         // Check if this activation came from a user action:
         // - explicit navigation (⌘Tab, ⌃←/→, swipe, Dock/Menu Bar click, Spotlight/Raycast Return, ⌘W/H/Q/M)
+        // - clicking a macOS Notification banner (top-right notification area)
+        // - clicking a link/button inside the current app that activates an already-running app or launchd app
         // - clicking directly on a window of this app (overlay-proof)
         // - pressing a global app hotkey (e.g. iTerm2 hotkey window) for an already-running app
         let ppid = Self.parentPID(of: pid)
-        let userTriggeredLaunch = wasJustLaunched && ppid == 1 && isUserLaunchIntent()
-        let userTriggeredSwitch = isUserNavigation() || didUserClickApp(pid) || (!wasJustLaunched && isRecentGlobalHotkey())
+        let userTriggeredLaunch = wasJustLaunched && ppid == 1 && (isUserLaunchIntent() || isRecentLeftClick() || didClickNotificationBanner())
+        let userTriggeredSwitch = isUserNavigation()
+            || didClickNotificationBanner()
+            || didUserClickApp(pid)
+            || (!wasJustLaunched && (isRecentLeftClick() || isRecentGlobalHotkey()))
         if userTriggeredLaunch || userTriggeredSwitch {
             anchorApp = app
             return

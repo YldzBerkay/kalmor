@@ -1,7 +1,9 @@
+import AppKit
+import Combine
 import Foundation
 import IOKit
 import IOKit.ps
-import Combine
+import SwiftUI
 
 struct BatterySnapshot {
     let isPresent: Bool
@@ -60,12 +62,22 @@ final class BatteryMonitor: ObservableObject {
     )
 
     private var timer: Timer?
+    private var powerRunLoopSource: CFRunLoopSource?
+    private var lastPluggedIn: Bool?
+    private var lastHUDTimestamp: TimeInterval = 0
 
     func start() {
-        refresh()
+        refresh(notifyChange: false)
+        if powerRunLoopSource == nil {
+            let refcon = Unmanaged.passUnretained(self).toOpaque()
+            if let src = IOPSNotificationCreateRunLoopSource(powerSourceChangedCallback, refcon)?.takeRetainedValue() {
+                powerRunLoopSource = src
+                CFRunLoopAddSource(CFRunLoopGetMain(), src, .defaultMode)
+            }
+        }
         guard timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
-            self?.refresh()
+            self?.refresh(notifyChange: true)
         }
         Log.tools.info("BatteryMonitor started (\(self.snapshot.percentage)%, \(self.snapshot.formattedTime, privacy: .public))")
     }
@@ -73,9 +85,17 @@ final class BatteryMonitor: ObservableObject {
     func stop() {
         timer?.invalidate()
         timer = nil
+        if let src = powerRunLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), src, .defaultMode)
+            powerRunLoopSource = nil
+        }
     }
 
-    func refresh() {
+    fileprivate func handlePowerSourceNotification() {
+        refresh(notifyChange: true)
+    }
+
+    func refresh(notifyChange: Bool = false) {
         let smart = readSmartBattery()
         let ps = readPowerSource()
 
@@ -108,7 +128,26 @@ final class BatteryMonitor: ObservableObject {
             temperatureC: smart.temperatureC
         )
         DispatchQueue.main.async { [weak self] in
-            self?.snapshot = newSnap
+            guard let self else { return }
+            let previousPlugged = self.lastPluggedIn
+            self.snapshot = newSnap
+            self.lastPluggedIn = newSnap.isPluggedIn
+
+            if notifyChange, let previousPlugged, previousPlugged != newSnap.isPluggedIn,
+               newSnap.isPresent, Settings.shared.powerPeekEnabled {
+                let t = now()
+                if t - self.lastHUDTimestamp > 1.0 {
+                    self.lastHUDTimestamp = t
+                    PowerPeekHUD.shared.show(snapshot: newSnap)
+                    // Re-read after 1.8s so USB-PD adapter wattage and time-to-full settle.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
+                        self?.refresh(notifyChange: false)
+                        if let updated = self?.snapshot, PowerPeekHUD.shared.isVisible {
+                            PowerPeekHUD.shared.show(snapshot: updated)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -204,5 +243,123 @@ final class BatteryMonitor: ObservableObject {
         }
 
         return out
+    }
+}
+
+private func powerSourceChangedCallback(_ context: UnsafeMutableRawPointer?) {
+    guard let context else { return }
+    Unmanaged<BatteryMonitor>.fromOpaque(context).takeUnretainedValue().handlePowerSourceNotification()
+}
+
+// MARK: - 4-Second Charger Connect / Unplug Liquid Glass HUD
+
+final class PowerPeekHUD {
+    static let shared = PowerPeekHUD()
+    private var panel: NSPanel?
+    private var hideWork: DispatchWorkItem?
+    private(set) var isVisible = false
+
+    func show(snapshot: BatterySnapshot) {
+        DispatchQueue.main.async { [weak self] in
+            self?.present(snapshot: snapshot)
+        }
+    }
+
+    private func present(snapshot: BatterySnapshot) {
+        let size = NSSize(width: 310, height: 74)
+        if panel == nil {
+            let p = NSPanel(contentRect: NSRect(origin: .zero, size: size),
+                            styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+            p.isOpaque = false
+            p.backgroundColor = .clear
+            p.level = .statusBar
+            p.hasShadow = true
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+            panel = p
+        }
+        guard let panel else { return }
+
+        let host = NSHostingView(rootView: PowerPeekHUDView(snapshot: snapshot))
+        host.frame = NSRect(origin: .zero, size: size)
+        panel.contentView = host
+
+        if let screen = NSScreen.main ?? NSScreen.screens.first {
+            let vf = screen.visibleFrame
+            let x = vf.minX + 18
+            let y = vf.maxY - size.height - 20
+            panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
+        }
+
+        isVisible = true
+        panel.alphaValue = 1
+        panel.orderFrontRegardless()
+
+        hideWork?.cancel()
+        let work = DispatchWorkItem { [weak self, weak panel] in
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.28
+                panel?.animator().alphaValue = 0
+            } completionHandler: {
+                panel?.orderOut(nil)
+                self?.isVisible = false
+            }
+        }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.2, execute: work)
+    }
+}
+
+private struct PowerPeekHUDView: View {
+    let snapshot: BatterySnapshot
+
+    private var accentColor: Color {
+        if snapshot.isPluggedIn { return .green }
+        return snapshot.percentage <= 20 ? .orange : .cyan
+    }
+
+    private var titleText: String {
+        if snapshot.isPluggedIn {
+            if let w = snapshot.adapterWatts, w > 0 {
+                return L10n.t("\(w)W Şarj Bağlandı", en: "\(w)W Charger Connected")
+            }
+            return L10n.t("Şarj Bağlandı", en: "Charger Connected")
+        } else {
+            return L10n.t("Pil Modu", en: "On Battery")
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: snapshot.isPluggedIn ? "bolt.circle.fill" : "battery.75percent")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(accentColor)
+                Text(titleText)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                Spacer()
+                Text("%\(snapshot.percentage)")
+                    .font(.system(size: 12, weight: .bold).monospacedDigit())
+                    .foregroundStyle(accentColor)
+            }
+
+            HStack(spacing: 6) {
+                Text(snapshot.formattedTime)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                if let w = snapshot.watts, abs(w) >= 0.5 {
+                    Text(String(format: "· %+.1f W", w))
+                        .font(.system(size: 11).monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .floatingGlassPanel(cornerRadius: 15)
     }
 }

@@ -61,6 +61,7 @@ struct MenuBarPopoverView: View {
     @ObservedObject private var battery = BatteryMonitor.shared
     @ObservedObject private var usb = USBMonitor.shared
     @ObservedObject private var reminders = ReminderManager.shared
+    @ObservedObject private var updater = UpdateChecker.shared
 
     let onOpenSettings: () -> Void
     let onOpenSetup: () -> Void
@@ -97,6 +98,27 @@ struct MenuBarPopoverView: View {
 
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(spacing: 12) {
+                    if let update = updater.availableUpdate {
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.green)
+                            Text(L10n.t("Kalmor v\(update.version) hazır", en: "Kalmor v\(update.version) is available"))
+                                .font(.system(size: 12, weight: .semibold))
+                                .lineLimit(1)
+                            Spacer()
+                            Button(L10n.t("Güncelle", en: "Update")) {
+                                updater.openDownload()
+                                onClose()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.green)
+                            .controlSize(.mini)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    }
                     warningsSection
                     switch activeTab {
                     case .windows:    windowsTabContent

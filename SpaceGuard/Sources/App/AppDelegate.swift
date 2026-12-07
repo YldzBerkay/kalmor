@@ -36,6 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BatteryMonitor.shared.start()
         USBMonitor.shared.start()
         ReminderManager.shared.start()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
+            UpdateChecker.shared.checkSilentlyIfNeeded()
+        }
 
         onboarding = WindowPresenter(title: "Kalmor — Kurulum") { [unowned self] in
             AnyView(OnboardingView(controller: controller) { [weak self] in

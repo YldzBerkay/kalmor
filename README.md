@@ -24,6 +24,10 @@
 </p>
 
 <p align="center">
+  <img src="assets/kalmor-demo.gif" width="100%" alt="Kalmor Animated Demo — USB-C Speed & Battery HUD, Charger Wattage HUD, Smart Reminders, Window Snapping & DDC/CI Display Control" />
+</p>
+
+<p align="center">
   <img src="assets/preview-banner.png" width="100%" alt="Kalmor Showcase — Windows, Displays & DDC/CI, Guard & Tools" />
 </p>
 
@@ -35,17 +39,17 @@ macOS is amazing — until a background process yanks you out of your full-scree
 
 **Kalmor** replaces all of them in a single, zero-bloat native Swift/SwiftUI app designed for **macOS 14–27 (including Tahoe Liquid Glass)** — with **System Integrity Protection (SIP) kept 100% enabled**.
 
-| What Kalmor Solves | Replaces |
+| Feature | What It Does |
 |---|---|
-| **Space & Focus Guard** — Blocks background apps/new tabs from stealing focus or sliding your desktop (distinguishes your own launches via `ppid` + input intent, instant zero-animation switch-back) | StayHere, FocusGuard |
-| **External Monitor Control** — Hardware brightness, contrast, volume & mute over Apple Silicon **DDC/CI (`IOAVService`)** + native Apple display control + smooth software dimming fallback + media keys & native OSD | MonitorControl |
-| **Window Snapping & Management** — 21 Rectangle/Magnet layouts, drag-to-edge translucent preview, customizable shortcuts, **Smart Green Button** (maximize instead of fullscreen), **Auto-Quit** on last window close | Rectangle, Magnet, SwiftQuit |
-| **Clipboard History** — Searchable text, code & **screenshot/image** history (`⌃⌥V`) with pinning; automatically ignores password managers (1Password, Bitwarden, Keychain) | Maccy |
-| **External Mouse & Keyboard Fixes** — Reverses **only** external mouse wheel scroll (keeps Apple Trackpad natural!), mouse side buttons (Back/Forward), Windows-style `Home`/`End` keys | Mos, LinearMouse |
-| **Finder Enhancer** — Real Windows-style `⌘X → ⌘V` cut & paste in Finder + one-click *Folders on Top*, *Show Hidden Files*, and *Path Bar* | XtraFinder |
-| **USB-C / Thunderbolt Speed Peek** — Event-driven 4-second Liquid Glass HUD showing real link speed (`480 Mbps` slow-cable warning vs `10–40 Gbps`), 10 GB transfer estimate & 1-click Eject | CablePeek |
-| **Battery & Power Monitor** — Live remaining battery time (with real-time `mAh / mA` fallback), live wattage (`±W`), battery health %, cycle count, temperature & adapter wattage | CoconutBattery, AlDente (info) |
-| **Context-Aware Reminders & Screen Time** — Active screen-time nudges (pauses when away), per-app time limits, trigger-on-app-open reminders, and local-only daily screen time | Pippu, LookAway |
+| **Space & Focus Guard** | Blocks background apps and popups from stealing focus or sliding your desktop — smartly allows your own link clicks, notification banner clicks & app launches via `ppid` + input intent, with instant switch-back |
+| **External Monitor Control** | Hardware brightness, contrast, volume & mute over Apple Silicon **DDC/CI (`IOAVService`)** + native Apple display control + smooth software dimming fallback + media keys & native OSD |
+| **Window Snapping & Management** | 21 window layouts, drag-to-edge translucent preview, customizable shortcuts, **Smart Green Button** (maximize instead of fullscreen), and **Auto-Quit** on last window close |
+| **Clipboard History** | Searchable text, code & **screenshot/image** history (`⌃⌥V`) with pinning; automatically ignores password managers |
+| **External Mouse & Keyboard Fixes** | Reverses **only** external mouse wheel scroll (keeps Apple Trackpad natural!), mouse side buttons (Back/Forward), and Windows-style `Home`/`End` keys |
+| **Finder Enhancer** | Real Windows-style `⌘X → ⌘V` cut & paste in Finder + one-click *Folders on Top*, *Show Hidden Files*, and *Path Bar* |
+| **USB-C / Thunderbolt Speed Peek** | Event-driven 4-second Liquid Glass HUD showing real link speed (`480 Mbps` slow-cable warning vs `10–40 Gbps`), 10 GB transfer estimate, **live battery remaining time**, & 1-click Eject |
+| **Charger & Battery Power HUD** | Instant plug/unplug Liquid Glass HUD (`67W Charger Connected · 34m to full` / `On Battery · 5h 12m left`), live wattage (`±W`), battery health %, cycle count & temperature |
+| **Context-Aware Reminders & Screen Time** | Active screen-time nudges (pauses when away), per-app time limits, trigger-on-app-open reminders, and local-only daily screen time |
 
 ---
 

@@ -89,6 +89,14 @@ final class ProtectionController: ObservableObject {
             guard let self else { return false }
             return self.input.timeSinceGlobalHotkey() < 0.5
         }
+        focusGuard.isRecentLeftClick = { [weak self] in
+            guard let self else { return false }
+            return self.input.timeSinceLeftClick() < 1.1
+        }
+        focusGuard.didClickNotificationBanner = { [weak self] in
+            guard let self else { return false }
+            return self.input.didClickNotificationZone(within: 1.6)
+        }
         focusGuard.didUserClickApp = { [weak self] pid in
             self?.input.didUserClickWindow(of: pid) ?? false
         }
@@ -205,6 +213,14 @@ final class ProtectionController: ObservableObject {
         if nav < settings.navWindow {
             focusGuard.syncAnchorToFrontmost()
             return log(.allowed, "user navigation \(inputDesc)", change, trigger)
+        }
+        if input.didClickNotificationZone(within: 1.6, at: change.at) {
+            focusGuard.syncAnchorToFrontmost()
+            return log(.allowed, "notification banner click \(inputDesc)", change, trigger)
+        }
+        if input.timeSinceLeftClick(at: change.at) < 1.2 {
+            focusGuard.syncAnchorToFrontmost()
+            return log(.allowed, "link/button click \(inputDesc)", change, trigger)
         }
         if !settings.strictInput, any < settings.inputWindow {
             focusGuard.syncAnchorToFrontmost()

@@ -48,6 +48,8 @@ final class UserInputMonitor {
     private(set) var lastAny: InputStamp?
     private(set) var lastClickLocation: CGPoint?
     private(set) var lastClickTime: TimeInterval = -.infinity
+    private(set) var lastLeftClickTime: TimeInterval = -.infinity
+    private(set) var lastNotificationZoneClickTime: TimeInterval = -.infinity
     private(set) var lastClickPID: pid_t?
     private(set) var lastGlobalHotkeyTime: TimeInterval = -.infinity
     var hotKeys = SymbolicHotKeys.load()
@@ -65,8 +67,11 @@ final class UserInputMonitor {
     private static let gestureHIDTypeField = CGEventField(rawValue: 110)
     private static let hidDockSwipe: Int64 = 23
 
-    private static let systemUIOwners: Set<String> = ["Dock", "Notification Center", "NotificationCenter",
-                                                      "Spotlight", "WindowManager", "Control Center", "SystemUIServer"]
+    private static let systemUIOwners: Set<String> = [
+        "Dock", "Notification Center", "NotificationCenter",
+        "UserNotificationCenter", "NotificationCenterUI", "NotificationCenterHelper",
+        "Spotlight", "WindowManager", "Control Center", "SystemUIServer"
+    ]
 
     var isRunning: Bool { tap != nil }
 
@@ -75,6 +80,10 @@ final class UserInputMonitor {
     func timeSinceGlobalHotkey(at t: TimeInterval = now()) -> TimeInterval { t - lastGlobalHotkeyTime }
     func timeSinceAny(at t: TimeInterval = now()) -> TimeInterval { lastAny.map { t - $0.time } ?? .infinity }
     func timeSinceClick(at t: TimeInterval = now()) -> TimeInterval { t - lastClickTime }
+    func timeSinceLeftClick(at t: TimeInterval = now()) -> TimeInterval { t - lastLeftClickTime }
+    func didClickNotificationZone(within window: TimeInterval = 1.6, at t: TimeInterval = now()) -> Bool {
+        t - lastNotificationZoneClickTime < window
+    }
 
     /// Returns true if the user recently clicked directly on a normal window owned by `pid`
     /// (ignoring transparent/pass-through overlays above layer 0) or clicked the menu bar.
@@ -138,6 +147,12 @@ final class UserInputMonitor {
             let point = event.location
             lastClickLocation = point
             lastClickTime = t
+            if type == .leftMouseDown {
+                lastLeftClickTime = t
+                if Self.isNotificationBannerPoint(point) {
+                    lastNotificationZoneClickTime = t
+                }
+            }
             lastClickPID = nil
             if Self.isMenuBarPoint(point) {
                 record(.systemUIClick, t, "menu bar")
@@ -237,6 +252,19 @@ final class UserInputMonitor {
     /// True if `point` (in CGEvent global coordinates, top-left origin) lies inside the top menu bar.
     static func isMenuBarPoint(_ point: CGPoint) -> Bool {
         point.y >= 0 && point.y <= 38
+    }
+
+    /// True if `point` (in CGEvent global coordinates, top-left origin) lies inside the top-right
+    /// macOS Notification Center banner area of the display containing `point`.
+    static func isNotificationBannerPoint(_ point: CGPoint) -> Bool {
+        var displayCount: UInt32 = 0
+        var displayID: CGDirectDisplayID = 0
+        if CGGetDisplaysWithPoint(point, 1, &displayID, &displayCount) == .success, displayCount > 0 {
+            let bounds = CGDisplayBounds(displayID)
+            return point.x >= bounds.maxX - 420 && point.y >= bounds.minY && point.y <= bounds.minY + 260
+        }
+        let mainBounds = CGDisplayBounds(CGMainDisplayID())
+        return point.x >= mainBounds.maxX - 420 && point.y >= mainBounds.minY && point.y <= mainBounds.minY + 260
     }
 
     /// System UI owner (Dock, Mission Control, Notification Center, Spotlight, Menu Bar) at `point`, if any.

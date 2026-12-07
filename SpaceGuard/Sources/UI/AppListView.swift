@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct AppListView: View {
     @ObservedObject var settings: Settings
     @ObservedObject private var shortcuts = ShortcutStore.shared
+    @ObservedObject private var updater = UpdateChecker.shared
     @ObservedObject private var reminders = ReminderManager.shared
     @State private var selection = Set<String>()
     @State private var recordingAction: ShortcutActionID?
@@ -67,10 +68,44 @@ struct AppListView: View {
             Section(L10n.t("Pano, Fare, Klavye & Finder", en: "Clipboard, Mouse, Keyboard & Finder")) {
                 Toggle(L10n.t("Pano geçmişini kaydet (metin & görsel)", en: "Save clipboard history (text & images)"), isOn: $settings.clipboardHistoryEnabled)
                 Toggle(L10n.t("USB-C / Thunderbolt takılınca hızı göster (4 sn HUD)", en: "Show USB-C / Thunderbolt link speed HUD on plug-in"), isOn: $settings.usbSpeedPeekEnabled)
+                Toggle(L10n.t("Şarj takılınca / çıkınca pil & watt HUD göster", en: "Show charger wattage & battery HUD on plug/unplug"), isOn: $settings.powerPeekEnabled)
                 Toggle(L10n.t("Harici fare tekerleğini ters çevir (Trackpad doğal kalır)", en: "Reverse external mouse wheel only (keep Trackpad natural)"), isOn: $settings.reverseMouseScroll)
                 Toggle(L10n.t("Harici fare yan tuşlarıyla İleri / Geri git", en: "Mouse side buttons for Back / Forward"), isOn: $settings.mouseSideButtonsNav)
                 Toggle(L10n.t("Finder'da ⌘X → ⌘V ile kes-yapıştır", en: "Finder ⌘X → ⌘V cut & paste"), isOn: $settings.finderCutPaste)
                 Toggle(L10n.t("Windows tarzı Home / End tuşları (Terminal hariç)", en: "Windows-style Home / End keys (skips terminals)"), isOn: $settings.windowsHomeEnd)
+            }
+            Section(L10n.t("Güncellemeler", en: "Updates")) {
+                HStack {
+                    Text(L10n.t("Mevcut sürüm: v\(updater.currentVersion)", en: "Current version: v\(updater.currentVersion)"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    switch updater.status {
+                    case .checking:
+                        ProgressView().controlSize(.small)
+                    case .upToDate:
+                        Label(L10n.t("Güncel", en: "Up to date"), systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.green)
+                    case .updateAvailable(let info):
+                        Button(L10n.t("v\(info.version) İndir", en: "Download v\(info.version)")) {
+                            updater.openDownload()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    case .error(let msg):
+                        Text(msg)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.orange)
+                            .lineLimit(1)
+                    case .idle:
+                        EmptyView()
+                    }
+                    Button(L10n.t("Güncellemeleri Denetle", en: "Check for Updates")) {
+                        updater.checkForUpdates(userInitiated: true)
+                    }
+                    .controlSize(.small)
+                }
             }
         }
         .formStyle(.grouped)

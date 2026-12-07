@@ -124,11 +124,13 @@ final class USBMonitor: ObservableObject {
         }
         if notifyNew && isBootstrapped {
             refreshConnectedList()
+            BatteryMonitor.shared.refresh(notifyChange: false)
             if Settings.shared.usbSpeedPeekEnabled, let first = newlyAdded.first {
-                // Re-check after 1.0s so mounted drive volumes (SSD/USB) have time to appear for Eject!
+                // Re-check after 1.1s so mounted drive volumes (SSD/USB) and updated battery draw settle.
                 USBPeekHUD.shared.show(device: first)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in
                     self?.refreshConnectedList()
+                    BatteryMonitor.shared.refresh(notifyChange: false)
                     if let updated = self?.devices.first(where: { $0.id == first.id }), updated.volumeURL != nil {
                         USBPeekHUD.shared.show(device: updated)
                     }
@@ -241,7 +243,9 @@ final class USBPeekHUD {
     }
 
     private func present(device: ConnectedUSBDevice) {
-        let size = NSSize(width: 310, height: device.volumeURL != nil ? 94 : 74)
+        let battery = BatteryMonitor.shared.snapshot
+        let extraRows = (device.isSlowCable ? 1 : 0) + (battery.isPresent ? 1 : 0)
+        let size = NSSize(width: 316, height: extraRows >= 2 ? 106 : (extraRows == 1 ? 88 : 74))
         if panel == nil {
             let p = NSPanel(contentRect: NSRect(origin: .zero, size: size),
                             styleMask: [.borderless, .nonactivatingPanel],
@@ -255,7 +259,7 @@ final class USBPeekHUD {
         }
         guard let panel else { return }
 
-        let host = NSHostingView(rootView: USBPeekHUDView(device: device) {
+        let host = NSHostingView(rootView: USBPeekHUDView(device: device, battery: battery) {
             USBMonitor.shared.eject(device)
             panel.orderOut(nil)
         })
@@ -288,6 +292,7 @@ final class USBPeekHUD {
 
 private struct USBPeekHUDView: View {
     let device: ConnectedUSBDevice
+    let battery: BatterySnapshot
     let onEject: () -> Void
 
     private var accentColor: Color {
@@ -297,7 +302,7 @@ private struct USBPeekHUDView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 Image(systemName: device.isSlowCable ? "exclamationmark.triangle.fill" : "bolt.horizontal.circle.fill")
                     .font(.system(size: 16, weight: .semibold))
@@ -329,6 +334,18 @@ private struct USBPeekHUDView: View {
                 }
             }
 
+            if battery.isPresent {
+                HStack(spacing: 5) {
+                    Image(systemName: battery.isPluggedIn ? "bolt.fill" : "battery.75percent")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(battery.isPluggedIn ? .green : (battery.percentage <= 20 ? .orange : .secondary))
+                    Text("%\(battery.percentage) · \(battery.formattedTime)")
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
             if device.isSlowCable {
                 Text(L10n.t("Yavaş USB 2.0 kablo/port algılandı", en: "Slow USB 2.0 cable or port detected"))
                     .font(.system(size: 10.5, weight: .medium))
@@ -337,7 +354,7 @@ private struct USBPeekHUDView: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .floatingGlassPanel(cornerRadius: 15)
     }

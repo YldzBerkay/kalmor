@@ -79,6 +79,8 @@ final class Settings: ObservableObject {
     @Published var windowsHomeEnd: Bool { didSet { d.set(windowsHomeEnd, forKey: "windowsHomeEnd") } }
     /// Show a 4-second CablePeek-style link speed HUD when plugging in USB-C / Thunderbolt devices.
     @Published var usbSpeedPeekEnabled: Bool { didSet { d.set(usbSpeedPeekEnabled, forKey: "usbSpeedPeekEnabled") } }
+    /// Show a 4-second Liquid Glass HUD when plugging or unplugging a charger (wattage + battery time).
+    @Published var powerPeekEnabled: Bool { didSet { d.set(powerPeekEnabled, forKey: "powerPeekEnabled") } }
     /// Strategy B: try to pull newly created windows onto the current Space (private API, may be ignored).
     @Published var pullNewWindows: Bool { didSet { d.set(pullNewWindows, forKey: "pullNewWindows") } }
     /// Last-resort switch-back via CGSManagedDisplaySetCurrentSpace (glitchy; off by default).
@@ -116,6 +118,7 @@ final class Settings: ObservableObject {
             "finderCutPaste": true,
             "windowsHomeEnd": true,
             "usbSpeedPeekEnabled": true,
+            "powerPeekEnabled": true,
             "pullNewWindows": true,
             "allowCGSSwitchFallback": false,
             "onboardingCompleted": false,
@@ -149,6 +152,7 @@ final class Settings: ObservableObject {
         finderCutPaste = d.bool(forKey: "finderCutPaste")
         windowsHomeEnd = d.bool(forKey: "windowsHomeEnd")
         usbSpeedPeekEnabled = d.bool(forKey: "usbSpeedPeekEnabled")
+        powerPeekEnabled = d.bool(forKey: "powerPeekEnabled")
         pullNewWindows = d.bool(forKey: "pullNewWindows")
         allowCGSSwitchFallback = d.bool(forKey: "allowCGSSwitchFallback")
         onboardingCompleted = d.bool(forKey: "onboardingCompleted")
