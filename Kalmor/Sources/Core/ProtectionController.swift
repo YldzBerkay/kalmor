@@ -121,7 +121,7 @@ final class ProtectionController: ObservableObject {
                 self?.settle(reason: n.name.rawValue)
             })
         }
-        observers.append(NotificationCenter.default.addObserver(forName: .spaceGuardWillShowOwnUI, object: nil, queue: .main) { [weak self] n in
+        observers.append(NotificationCenter.default.addObserver(forName: .kalmorWillShowOwnUI, object: nil, queue: .main) { [weak self] n in
             self?.suppressForOwnUI("showing \(n.object as? String ?? "own UI")")
         })
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -162,7 +162,7 @@ final class ProtectionController: ObservableObject {
 
     func resume() { pausedUntil = 0 }
 
-    /// SpaceGuard itself is about to show a window or open System Settings: macOS may move you to it,
+    /// Kalmor itself is about to show a window or open System Settings: macOS may move you to it,
     /// and that is wanted. Changes during the next few seconds are allowed.
     private var suppressedUntil: TimeInterval = 0
     var isSuppressed: Bool { now() < suppressedUntil }
@@ -183,7 +183,7 @@ final class ProtectionController: ObservableObject {
         guard settings.protectionEnabled else { return log(.ignored, "protection off", change, nil) }
         if isPaused { return log(.ignored, "paused (\(Int(pauseRemaining))s left)", change, nil) }
         if change.at < settleUntil { return log(.ignored, "settling after wake/display change", change, nil) }
-        if isSuppressed { return log(.allowed, "SpaceGuard opened a window / System Settings", change, nil) }
+        if isSuppressed { return log(.allowed, "Kalmor opened a window / System Settings", change, nil) }
         // 3. Topology cases that are never "unwanted".
         guard change.fromSpaceStillExists else {
             focusGuard.syncAnchorToFrontmost()

@@ -13,7 +13,7 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
     }
 
     func show() {
-        NotificationCenter.default.post(name: .spaceGuardWillShowOwnUI, object: title)
+        NotificationCenter.default.post(name: .kalmorWillShowOwnUI, object: title)
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: makeContent()))
             w.title = title

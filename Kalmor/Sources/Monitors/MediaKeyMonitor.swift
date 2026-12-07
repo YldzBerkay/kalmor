@@ -54,7 +54,7 @@ final class MediaKeyMonitor {
         tap = nil; runLoopSource = nil
     }
 
-    /// Returns `true` if the media key event was consumed by SpaceGuard, `false` to pass through to macOS.
+    /// Returns `true` if the media key event was consumed by Kalmor, `false` to pass through to macOS.
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }

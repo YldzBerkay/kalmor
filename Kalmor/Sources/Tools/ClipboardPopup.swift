@@ -57,7 +57,7 @@ final class ClipboardPopupController {
             panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
         }
 
-        NotificationCenter.default.post(name: .spaceGuardWillShowOwnUI, object: "ClipboardPopup")
+        NotificationCenter.default.post(name: .kalmorWillShowOwnUI, object: "ClipboardPopup")
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
 

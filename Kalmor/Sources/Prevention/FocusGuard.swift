@@ -100,7 +100,7 @@ final class FocusGuard {
         }
     }
 
-    /// Re-activate the anchor app (e.g. after SpaceGuard finishes switching back to the previous Space).
+    /// Re-activate the anchor app (e.g. after Kalmor finishes switching back to the previous Space).
     func restoreAnchorFocus() {
         guard let anchor = anchorApp, !anchor.isTerminated else { return }
         reclaimFocus(to: anchor)

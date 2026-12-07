@@ -45,7 +45,7 @@ enum Permissions {
     }
 
     private static func open(_ url: String) {
-        NotificationCenter.default.post(name: .spaceGuardWillShowOwnUI, object: "System Settings")
+        NotificationCenter.default.post(name: .kalmorWillShowOwnUI, object: "System Settings")
         if let u = URL(string: url) { NSWorkspace.shared.open(u) }
     }
 
@@ -65,7 +65,7 @@ enum Permissions {
 }
 
 extension Notification.Name {
-    /// Posted right before SpaceGuard shows its own window or opens System Settings, so the
+    /// Posted right before Kalmor shows its own window or opens System Settings, so the
     /// resulting Space change is not treated as an unwanted jump.
-    static let spaceGuardWillShowOwnUI = Notification.Name("SpaceGuardWillShowOwnUI")
+    static let kalmorWillShowOwnUI = Notification.Name("KalmorWillShowOwnUI")
 }

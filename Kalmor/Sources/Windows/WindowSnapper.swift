@@ -148,7 +148,7 @@ final class WindowSnapper {
 
     /// Previous frame per window (keyed by CGWindowID) for Restore / Maximize toggle.
     private var savedFrames: [CGWindowID: CGRect] = [:]
-    /// Last active non-SpaceGuard app so popover snap buttons act on the window you were just using.
+    /// Last active non-Kalmor app so popover snap buttons act on the window you were just using.
     private(set) var lastTargetPID: pid_t?
 
     func noteFrontmostApp(_ app: NSRunningApplication?) {

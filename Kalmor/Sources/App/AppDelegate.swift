@@ -15,12 +15,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var appList: WindowPresenter?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        Log.app.info("SpaceGuard \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?", privacy: .public) on macOS \(ProcessInfo.processInfo.operatingSystemVersionString, privacy: .public)")
+        Log.app.info("Kalmor \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?", privacy: .public) on macOS \(ProcessInfo.processInfo.operatingSystemVersionString, privacy: .public)")
         Permissions.logStatus()
 
         guard CGSPrivate.shared.isCoreHealthy else {
             let alert = NSAlert()
-            alert.messageText = "SpaceGuard can’t read Spaces on this macOS version"
+            alert.messageText = "Kalmor can’t read Spaces on this macOS version"
             alert.informativeText = "The private CoreGraphics Space API is unavailable. Check Diagnostics in the menu and the logs."
             alert.runModal()
             return

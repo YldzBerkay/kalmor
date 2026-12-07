@@ -132,7 +132,7 @@ Every private symbol is resolved at runtime with `dlsym` and nothing is linked a
 
 Kalmor is tested on **macOS 14 Sonoma through macOS 27**. A new macOS release can still break individual features before an update ships. If something stops working after an OS update, please [open an issue](https://github.com/YldzBerkay/kalmor/issues) with your macOS version and the feature affected.
 
-Because these APIs and a global event tap need the App Sandbox **disabled** (see [`SpaceGuard.entitlements`](SpaceGuard/SpaceGuard.entitlements)), Kalmor cannot be distributed through the Mac App Store.
+Because these APIs and a global event tap need the App Sandbox **disabled** (see [`Kalmor.entitlements`](Kalmor/Kalmor.entitlements)), Kalmor cannot be distributed through the Mac App Store.
 
 ---
 
@@ -141,7 +141,7 @@ Because these APIs and a global event tap need the App Sandbox **disabled** (see
 Kalmor ships with **English** and **Türkçe** out of the box (automatically matching your macOS language, or switchable anytime in **Customize › General › App Language**).
 
 **Want Kalmor in your own language?**
-We would love your help! Fork the repo, add your language code to `AppLanguage` and your translation dictionary to `communityTranslations` in [`SpaceGuard/Sources/Support/L10n.swift`](SpaceGuard/Sources/Support/L10n.swift), and open a **Pull Request**!
+We would love your help! Fork the repo, add your language code to `AppLanguage` and your translation dictionary to `communityTranslations` in [`Kalmor/Sources/Support/L10n.swift`](Kalmor/Sources/Support/L10n.swift), and open a **Pull Request**!
 
 Bug fixes, new window layouts, and macOS QoL improvements are always welcome too.
 
@@ -157,7 +157,7 @@ cd kalmor
 ./scripts/build-dmg.sh
 ```
 
-Or open `SpaceGuard.xcodeproj` in Xcode and press `⌘R`.
+Or open `Kalmor.xcodeproj` in Xcode and press `⌘R`.
 
 ---
 

@@ -38,7 +38,7 @@ struct InputStamp { let kind: InputKind; let time: TimeInterval; let detail: Str
 
 /// Listen-only CGEventTap that timestamps user input. It never modifies or blocks events.
 ///
-/// Synthetic events posted by SpaceGuard carry `syntheticMarker` in `eventSourceUserData` and are ignored,
+/// Synthetic events posted by Kalmor carry `syntheticMarker` in `eventSourceUserData` and are ignored,
 /// so our own switch-back keystrokes never count as user input.
 final class UserInputMonitor {
     static let syntheticMarker: Int64 = 0x5347_5244 // "SGRD"
@@ -59,7 +59,7 @@ final class UserInputMonitor {
     private var lastLauncherHotkey: TimeInterval = -.infinity
     private var lastFinderClickTime: TimeInterval = -.infinity
     private var lastGestureLog: TimeInterval = 0
-    private let windowLookupQueue = DispatchQueue(label: "dev.spaceguard.windowLookup", qos: .userInteractive)
+    private let windowLookupQueue = DispatchQueue(label: "dev.kalmor.windowLookup", qos: .userInteractive)
 
     // Raw CGEventType values that have no Swift case (NSEventTypeGesture=29, Magnify/DockControl=30, Swipe=31).
     private static let gestureTypes: [UInt32] = [29, 30, 31]

@@ -14,7 +14,8 @@ final class AutoQuitManager {
         "com.apple.finder",
         "com.apple.dock",
         "com.apple.systemuiserver",
-        "dev.spaceguard.SpaceGuard"
+        "dev.kalmor.Kalmor",
+        LegacyMigration.legacyBundleID
     ]
 
     init(settings: Settings) {

@@ -7,9 +7,9 @@
 	objects = {
 
 /* Begin PBXFileReference section */
-		AA0000000000000000000001 /* SpaceGuard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SpaceGuard.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000000000000000000001 /* Kalmor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Kalmor.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000010 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		AA0000000000000000000011 /* SpaceGuard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SpaceGuard.entitlements; sourceTree = "<group>"; };
+		AA0000000000000000000011 /* Kalmor.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Kalmor.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -30,7 +30,7 @@
 		AA0000000000000000000004 = {
 			isa = PBXGroup;
 			children = (
-				AA0000000000000000000012 /* SpaceGuard */,
+				AA0000000000000000000012 /* Kalmor */,
 				AA0000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -38,27 +38,27 @@
 		AA0000000000000000000005 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				AA0000000000000000000001 /* SpaceGuard.app */,
+				AA0000000000000000000001 /* Kalmor.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		AA0000000000000000000012 /* SpaceGuard */ = {
+		AA0000000000000000000012 /* Kalmor */ = {
 			isa = PBXGroup;
 			children = (
 				AA0000000000000000000002 /* Sources */,
 				AA0000000000000000000010 /* Info.plist */,
-				AA0000000000000000000011 /* SpaceGuard.entitlements */,
+				AA0000000000000000000011 /* Kalmor.entitlements */,
 			);
-			path = SpaceGuard;
+			path = Kalmor;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		AA0000000000000000000006 /* SpaceGuard */ = {
+		AA0000000000000000000006 /* Kalmor */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = AA0000000000000000000007 /* Build configuration list for PBXNativeTarget "SpaceGuard" */;
+			buildConfigurationList = AA0000000000000000000007 /* Build configuration list for PBXNativeTarget "Kalmor" */;
 			buildPhases = (
 				AA0000000000000000000008 /* Sources */,
 				AA0000000000000000000003 /* Frameworks */,
@@ -71,11 +71,11 @@
 			fileSystemSynchronizedGroups = (
 				AA0000000000000000000002 /* Sources */,
 			);
-			name = SpaceGuard;
+			name = Kalmor;
 			packageProductDependencies = (
 			);
-			productName = SpaceGuard;
-			productReference = AA0000000000000000000001 /* SpaceGuard.app */;
+			productName = Kalmor;
+			productReference = AA0000000000000000000001 /* Kalmor.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -93,7 +93,7 @@
 					};
 				};
 			};
-			buildConfigurationList = AA000000000000000000000B /* Build configuration list for PBXProject "SpaceGuard" */;
+			buildConfigurationList = AA000000000000000000000B /* Build configuration list for PBXProject "Kalmor" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -107,7 +107,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				AA0000000000000000000006 /* SpaceGuard */,
+				AA0000000000000000000006 /* Kalmor */,
 			);
 		};
 /* End PBXProject section */
@@ -175,7 +175,7 @@
 		AA000000000000000000000E /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = SpaceGuard/SpaceGuard.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Kalmor/Kalmor.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -184,14 +184,14 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = SpaceGuard/Info.plist;
+				INFOPLIST_FILE = Kalmor/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.spaceguard.SpaceGuard;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.kalmor.Kalmor;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
@@ -201,7 +201,7 @@
 		AA000000000000000000000F /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = SpaceGuard/SpaceGuard.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Kalmor/Kalmor.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -210,14 +210,14 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = SpaceGuard/Info.plist;
+				INFOPLIST_FILE = Kalmor/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.spaceguard.SpaceGuard;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.kalmor.Kalmor;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
@@ -227,7 +227,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		AA0000000000000000000007 /* Build configuration list for PBXNativeTarget "SpaceGuard" */ = {
+		AA0000000000000000000007 /* Build configuration list for PBXNativeTarget "Kalmor" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				AA000000000000000000000E /* Debug */,
@@ -236,7 +236,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		AA000000000000000000000B /* Build configuration list for PBXProject "SpaceGuard" */ = {
+		AA000000000000000000000B /* Build configuration list for PBXProject "Kalmor" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				AA000000000000000000000C /* Debug */,

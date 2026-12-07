@@ -4,11 +4,11 @@ import os
 /// Central os.Logger categories.
 ///
 /// Stream everything while reproducing a misdetection:
-///   log stream --level debug --predicate 'subsystem == "dev.spaceguard.SpaceGuard"'
+///   log stream --level debug --predicate 'subsystem == "dev.kalmor.Kalmor"'
 /// Or filter one category, e.g. decisions only:
-///   log stream --level debug --predicate 'subsystem == "dev.spaceguard.SpaceGuard" AND category == "decision"'
+///   log stream --level debug --predicate 'subsystem == "dev.kalmor.Kalmor" AND category == "decision"'
 enum Log {
-    static let subsystem = Bundle.main.bundleIdentifier ?? "dev.spaceguard.SpaceGuard"
+    static let subsystem = Bundle.main.bundleIdentifier ?? "dev.kalmor.Kalmor"
 
     static let app        = Logger(subsystem: subsystem, category: "app")
     static let cgs        = Logger(subsystem: subsystem, category: "cgs")

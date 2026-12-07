@@ -54,7 +54,7 @@ final class MonitorManager: ObservableObject {
     @Published private(set) var displays: [ManagedDisplay] = []
 
     private let api = DisplayServicesPrivate.shared
-    private let ddcQueue = DispatchQueue(label: "dev.spaceguard.ddc", qos: .userInitiated)
+    private let ddcQueue = DispatchQueue(label: "dev.kalmor.ddc", qos: .userInitiated)
     private var screenObserver: NSObjectProtocol?
     private var pendingWrites: [String: DispatchWorkItem] = [:]
 

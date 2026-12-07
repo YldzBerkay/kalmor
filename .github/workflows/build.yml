@@ -33,8 +33,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild \
-            -project SpaceGuard.xcodeproj \
-            -target SpaceGuard \
+            -project Kalmor.xcodeproj \
+            -target Kalmor \
             -configuration Debug \
             CODE_SIGNING_ALLOWED=NO \
             build | tail -n 40
@@ -43,8 +43,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild \
-            -project SpaceGuard.xcodeproj \
-            -target SpaceGuard \
+            -project Kalmor.xcodeproj \
+            -target Kalmor \
             -configuration Release \
             CODE_SIGNING_ALLOWED=NO \
             build | tail -n 40

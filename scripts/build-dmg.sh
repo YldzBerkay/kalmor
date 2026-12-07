@@ -17,8 +17,8 @@ TEAM_ID="${TEAM_ID:-DJWUWU48HK}"
 
 echo "==> Building Release binary (signed with: $SIGN_IDENTITY)..."
 xcodebuild \
-  -project "$ROOT_DIR/SpaceGuard.xcodeproj" \
-  -scheme SpaceGuard \
+  -project "$ROOT_DIR/Kalmor.xcodeproj" \
+  -scheme Kalmor \
   -configuration Release \
   -derivedDataPath "$DERIVED" \
   CODE_SIGN_STYLE=Manual \
@@ -26,7 +26,7 @@ xcodebuild \
   DEVELOPMENT_TEAM="$TEAM_ID" \
   build | tail -n 5
 
-APP_SRC="$DERIVED/Build/Products/Release/SpaceGuard.app"
+APP_SRC="$DERIVED/Build/Products/Release/Kalmor.app"
 rm -rf "$STAGING" "$OUT_DMG"
 mkdir -p "$STAGING"
 
