@@ -2,6 +2,11 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.6] — 2026-12-07
+
+### Fixed
+- **Links opened from other apps now reach the browser.** Clicking a link in a chat app, terminal or editor no longer gets Chrome (or Safari, Firefox, Arc, Edge, Brave, your default browser…) pushed back. Browsers can take a couple of seconds to come forward, which was longer than the old 1.1 s click window. A browser that activates within 3 s of a physical click, ⌘-click or Return is now treated as yours. Other apps that jump forward on their own are still blocked.
+
 ## [1.0.5] — 2026-12-07
 
 ### Changed
