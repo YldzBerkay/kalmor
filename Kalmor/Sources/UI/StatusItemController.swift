@@ -70,7 +70,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private func openPopover() {
         guard let button = statusItem.button else { return }
         if popover.contentViewController == nil {
-            popover.contentViewController = NSHostingController(
+            let hosting = NSHostingController(
                 rootView: MenuBarPopoverView(
                     controller: controller,
                     monitorManager: monitorManager,
@@ -80,6 +80,11 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
                     onClose: { [weak self] in self?.closePopover() }
                 )
             )
+            // Report the SwiftUI layout size to the popover up front; otherwise AppKit can guess a
+            // taller size on first show and flip the popover above the menu bar, off the screen.
+            hosting.sizingOptions = [.preferredContentSize]
+            popover.contentViewController = hosting
+            popover.contentSize = hosting.view.fittingSize
         }
         monitorManager.syncNativeReadings()
         BatteryMonitor.shared.refresh(notifyChange: false)

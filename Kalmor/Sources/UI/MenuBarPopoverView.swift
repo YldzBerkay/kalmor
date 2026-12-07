@@ -1,6 +1,11 @@
 import SwiftUI
 import AppKit
 
+private struct PopoverContentHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 private enum PopoverTab: String, CaseIterable {
     case windows    = "windows"
     case protection = "protection"
@@ -74,6 +79,7 @@ struct MenuBarPopoverView: View {
     @State private var snapGroup: SnapGroupTab = .halves
     @State private var showAllEvents = false
     @State private var showDiagnostics = false
+    @State private var contentHeight: CGFloat = 540
     @State private var finderFoldersFirst = FinderTweaks.foldersFirst
     @State private var finderHiddenFiles = FinderTweaks.showHiddenFiles
     @State private var finderPathBar = FinderTweaks.showPathBar
@@ -88,16 +94,16 @@ struct MenuBarPopoverView: View {
             headerSection
                 .padding(.horizontal, 14)
                 .padding(.top, 12)
-                .padding(.bottom, 9)
+                .padding(.bottom, 10)
 
             tabBar
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
                 .padding(.bottom, 10)
 
             Divider().opacity(0.35)
 
             ScrollView(.vertical, showsIndicators: true) {
-                VStack(spacing: 12) {
+                VStack(spacing: 14) {
                     if let update = updater.availableUpdate {
                         HStack(spacing: 8) {
                             Image(systemName: "arrow.down.circle.fill")
@@ -127,10 +133,21 @@ struct MenuBarPopoverView: View {
                     case .tools:      toolsTabContent
                     }
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+                .padding(12)
+                .background(
+                    GeometryReader { g in
+                        Color.clear.preference(key: PopoverContentHeightKey.self, value: g.size.height)
+                    }
+                )
             }
-            .frame(maxHeight: 500)
+            // Hug the tab's content up to 540pt; scroll beyond that. The height change is applied
+            // without animation so the popover grows/shrinks from the bottom while the header stays put.
+            .frame(height: min(max(contentHeight, 120), 540))
+            .onPreferenceChange(PopoverContentHeightKey.self) { h in
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { contentHeight = h }
+            }
 
             Divider().opacity(0.35)
 
@@ -140,7 +157,8 @@ struct MenuBarPopoverView: View {
         }
         // NOTE: No .background(.ultraThinMaterial) here — NSPopover provides native vibrancy (macOS 14–15)
         // and native Liquid Glass (macOS 26/27 Tahoe) automatically without double-blur muddiness.
-        .frame(width: 404)
+        .frame(width: 372, alignment: .top)
+        .frame(maxHeight: .infinity, alignment: .top)
         .tint(UIStyle.accent)
         .onReceive(timer) { tick in
             if controller.isPaused { nowTick = tick }
@@ -166,10 +184,11 @@ struct MenuBarPopoverView: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .interpolation(.high)
-                .frame(width: 24, height: 24)
+                .frame(width: 30, height: 30)
+                .padding(.horizontal, -2)
 
             Text("Kalmor")
-                .font(.system(size: 14.5, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .lineLimit(1)
 
             StatusChip(text: statusBadge, color: statusColor)
@@ -198,10 +217,11 @@ struct MenuBarPopoverView: View {
                 onOpenSettings()
             } label: {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .frame(width: 26, height: 26)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
             }
-            .buttonStyle(HoverPillButtonStyle(restingFill: true, cornerRadius: 13))
+            .buttonStyle(HoverPillButtonStyle(restingFill: true, cornerRadius: 14))
             .keyboardShortcut(",", modifiers: .command)
             .help(L10n.t("Özelleştir (⌘,)", en: "Customize (⌘,)"))
         }
@@ -233,19 +253,19 @@ struct MenuBarPopoverView: View {
                     .foregroundStyle(selected ? Color.primary : Color.secondary)
                     .background {
                         if selected {
-                            ActiveSegmentPillBackground(cornerRadius: UIStyle.tabPillRadius)
+                            ActiveSegmentPillBackground(cornerRadius: 999)
                                 .matchedGeometryEffect(id: "popoverTab", in: mainTabNS)
                         }
                     }
-                    .contentShape(RoundedRectangle(cornerRadius: UIStyle.tabPillRadius, style: .continuous))
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(tab.keyEquivalent, modifiers: .command)
             }
         }
-        .padding(3)
+        .padding(2.5)
         .background(
-            RoundedRectangle(cornerRadius: UIStyle.tabTrackRadius, style: .continuous)
+            Capsule()
                 .fill(scheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.055))
         )
     }
