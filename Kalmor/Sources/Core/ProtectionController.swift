@@ -93,6 +93,9 @@ final class ProtectionController: ObservableObject {
             guard let self else { return false }
             return self.input.timeSinceLeftClick() < 1.1
         }
+        focusGuard.didOpenLinkGesture = { [weak self] in
+            self?.input.didOpenLinkGesture(within: 3.0) ?? false
+        }
         focusGuard.didClickNotificationBanner = { [weak self] in
             guard let self else { return false }
             return self.input.didClickNotificationZone(within: 2.8)
@@ -221,6 +224,12 @@ final class ProtectionController: ObservableObject {
         if input.timeSinceLeftClick(at: change.at) < 1.2 {
             focusGuard.syncAnchorToFrontmost()
             return log(.allowed, "link/button click \(inputDesc)", change, trigger)
+        }
+        let frontBundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        if input.didOpenLinkGesture(within: 3.0, at: change.at),
+           BrowserApps.isBrowser(trigger?.bundleID) || BrowserApps.isBrowser(frontBundle) {
+            focusGuard.syncAnchorToFrontmost()
+            return log(.allowed, "link opened in browser \(inputDesc)", change, trigger)
         }
         if !settings.strictInput, any < settings.inputWindow {
             focusGuard.syncAnchorToFrontmost()

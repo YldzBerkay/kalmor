@@ -29,6 +29,8 @@ final class FocusGuard {
     var isUserLaunchIntent: () -> Bool = { false }
     var isRecentGlobalHotkey: () -> Bool = { false }
     var isRecentLeftClick: () -> Bool = { false }
+    /// Click or Return in the last few seconds (a link may have been opened).
+    var didOpenLinkGesture: () -> Bool = { false }
     var didClickNotificationBanner: () -> Bool = { false }
     var didUserClickApp: (pid_t) -> Bool = { _ in false }
     var isProtected: (String?) -> Bool = { _ in true }
@@ -189,7 +191,12 @@ final class FocusGuard {
         // - pressing a global app hotkey (e.g. iTerm2 hotkey window) for an already-running app
         let ppid = Self.parentPID(of: pid)
         let userTriggeredLaunch = wasJustLaunched && ppid == 1 && (isUserLaunchIntent() || isRecentLeftClick() || didClickNotificationBanner())
-        let userTriggeredSwitch = isUserNavigation()
+        // A browser coming forward shortly after a click / Return is almost always a link the user opened
+        // in another app (chat, terminal, editor). Browsers can take 1-3 s to activate, longer than a plain click.
+        let userOpenedLink = BrowserApps.isBrowser(app.bundleIdentifier) && didOpenLinkGesture()
+            && (!wasJustLaunched || ppid == 1)
+        let userTriggeredSwitch = userOpenedLink
+            || isUserNavigation()
             || didClickNotificationBanner()
             || didUserClickApp(pid)
             || (!wasJustLaunched && (isRecentLeftClick() || isRecentGlobalHotkey()))

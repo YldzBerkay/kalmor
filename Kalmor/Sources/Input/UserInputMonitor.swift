@@ -52,6 +52,8 @@ final class UserInputMonitor {
     private(set) var lastNotificationZoneClickTime: TimeInterval = -.infinity
     private(set) var lastClickPID: pid_t?
     private(set) var lastGlobalHotkeyTime: TimeInterval = -.infinity
+    /// Return / Enter, e.g. opening a link from the keyboard or running `open <url>` in a terminal.
+    private(set) var lastReturnKeyTime: TimeInterval = -.infinity
     var hotKeys = SymbolicHotKeys.load()
 
     private var tap: CFMachPort?
@@ -81,6 +83,12 @@ final class UserInputMonitor {
     func timeSinceAny(at t: TimeInterval = now()) -> TimeInterval { lastAny.map { t - $0.time } ?? .infinity }
     func timeSinceClick(at t: TimeInterval = now()) -> TimeInterval { t - lastClickTime }
     func timeSinceLeftClick(at t: TimeInterval = now()) -> TimeInterval { t - lastLeftClickTime }
+
+    /// A left click (⌘-click included) or Return within `window`: the gestures that open links.
+    /// Browsers can take a few seconds to come forward after a link is opened in another app.
+    func didOpenLinkGesture(within window: TimeInterval = 3.0, at t: TimeInterval = now()) -> Bool {
+        t - lastLeftClickTime < window || t - lastReturnKeyTime < window
+    }
     func didClickNotificationZone(within window: TimeInterval = 2.8, at t: TimeInterval = now()) -> Bool {
         t - lastNotificationZoneClickTime < window
     }
@@ -192,6 +200,7 @@ final class UserInputMonitor {
         let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
         let flags = event.flags
         let core = flags.intersection(SymbolicHotKeys.coreMask)
+        if keyCode == 36 || keyCode == 76 { lastReturnKeyTime = t }
 
         // Window close / hide / quit / minimize: macOS intentionally focuses the window underneath.
         let isDismissKey = core == .maskCommand && (keyCode == 13 || keyCode == 4 || keyCode == 12 || keyCode == 46) // W, H, Q, M
