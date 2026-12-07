@@ -61,7 +61,7 @@ macOS is amazing — until a background process yanks you out of your full-scree
 1. Download the latest **`Kalmor.dmg`** from [**GitHub Releases**](https://github.com/YldzBerkay/kalmor/releases/latest).
 2. Open `Kalmor.dmg` and drag **Kalmor** into your **Applications** folder.
 3. Launch **Kalmor** from Applications.
-   > *First launch note:* Since Kalmor is an indie open-source app signed for local/personal distribution, if macOS Gatekeeper asks on first open, right-click the app → **Open** (or allow it in **System Settings › Privacy & Security**).
+   > Kalmor is signed with a Developer ID and **notarized by Apple** (since v1.0.2), so it opens without Gatekeeper warnings.
 4. Follow the built-in Setup checklist to grant **Accessibility** and **Input Monitoring** permissions.
 
 ---

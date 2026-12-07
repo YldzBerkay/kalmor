@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to Kalmor are documented here.
+
+## [1.0.2] — 2026-12-07
+
+### Highlights
+- **Signed & notarized by Apple.** Kalmor is now signed with a Developer ID certificate, runs with the hardened runtime and is notarized, so it opens without the Gatekeeper “unidentified developer” warning.
+- **Clipboard history retention.** Choose how long clipboard history is kept (1 / 7 / 30 days, or the last 40 items) and wipe it with **Delete All History** in **Customize › General**. Pinned items are never expired.
+
+### Changed
+- **Rebrand completed.** The app, bundle and project are now named **Kalmor** everywhere (bundle ID `dev.kalmor.Kalmor`, previously `dev.spaceguard.SpaceGuard`).
+  - Settings, shortcuts, reminders, screen time and clipboard history are migrated automatically on first launch.
+  - Any running copy of the old `SpaceGuard.app` is quit so the two never run side by side.
+- README: new **Privacy & Permissions** and **Compatibility & Private APIs** sections.
+
+### Developer
+- GitHub Actions CI builds Debug and Release on every push and pull request.
+- `scripts/build-dmg.sh` now enforces hardened runtime and secure timestamps for Developer ID builds, signs the DMG, and fails loudly if notarization is rejected.
+
+### Upgrade notes (from 1.0.0 / 1.0.1)
+macOS ties permissions and login items to the bundle ID, so after updating:
+1. Grant **Accessibility** and **Input Monitoring** again (the setup checklist opens automatically).
+2. Turn **Launch at Login** back on in **Customize › General**.
+3. Delete the old `SpaceGuard.app` from **Applications** and remove its stale entries from **System Settings › Privacy & Security**.
+
+## [1.0.1] — 2026-12-07
+- 10× lower idle CPU (lazy popover lifecycle, coalesced background timers).
+- Notification Center & widget click fix.
+
+## [1.0.0] — 2026-12-07
+- Initial release.
