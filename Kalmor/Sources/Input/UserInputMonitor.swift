@@ -77,6 +77,48 @@ final class UserInputMonitor {
 
     var isRunning: Bool { tap != nil }
 
+    private var lastDeafRestart: TimeInterval = -.infinity
+    private var deafLogged = false
+
+    /// True only when the tap exists, is enabled, AND is actually hearing the user.
+    ///
+    /// macOS can disable the tap (secure input, e.g. a password field) and a re-enabled tap may stay deaf.
+    /// A deaf tap makes every app switch look automatic, so the guard would fight the user's own clicks.
+    /// Compare against the system's hardware-only idle counters: if the user clicked or typed recently
+    /// but the tap saw nothing, report unhealthy (the guard then lets everything through) and rebuild the tap.
+    var isHealthy: Bool {
+        guard let tap else { return false }
+        if !CGEvent.tapIsEnabled(tap: tap) {
+            CGEvent.tapEnable(tap: tap, enable: true)
+            if !CGEvent.tapIsEnabled(tap: tap) { recoverDeafTap(reason: "tap stays disabled"); return false }
+        }
+        let sysClick = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .leftMouseDown)
+        let sysKey = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
+        let sysLast = min(sysClick, sysKey)
+        let seen = min(timeSinceLeftClick(), timeSinceAny())
+        if sysLast < 30, seen - sysLast > 1.5 {
+            recoverDeafTap(reason: String(format: "user input %.1fs ago, tap last heard %.1fs ago", sysLast, seen))
+            return false
+        }
+        deafLogged = false
+        return true
+    }
+
+    private func recoverDeafTap(reason: String) {
+        if !deafLogged {
+            Log.input.error("event tap is deaf (\(reason, privacy: .public)); guard fails open until it hears input again")
+            deafLogged = true
+        }
+        let t = now()
+        guard t - lastDeafRestart > 5 else { return }
+        lastDeafRestart = t
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.stop()
+            if self.start() { Log.input.notice("event tap rebuilt after going deaf") }
+        }
+    }
+
     func timeSinceNavigation(at t: TimeInterval = now()) -> TimeInterval { lastNavigation.map { t - $0.time } ?? .infinity }
     func timeSinceLaunchIntent(at t: TimeInterval = now()) -> TimeInterval { lastLaunchIntent.map { t - $0.time } ?? .infinity }
     func timeSinceGlobalHotkey(at t: TimeInterval = now()) -> TimeInterval { t - lastGlobalHotkeyTime }

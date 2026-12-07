@@ -1121,7 +1121,7 @@ struct MenuBarPopoverView: View {
         VStack(alignment: .leading, spacing: 5) {
             diagLine(L10n.t("Erişilebilirlik", en: "Accessibility"), ok: Permissions.accessibility)
             diagLine(L10n.t("Giriş İzleme", en: "Input Monitoring"), ok: Permissions.inputMonitoring)
-            diagLine("Event Tap", ok: controller.input.isRunning)
+            diagLine("Event Tap", ok: controller.input.isHealthy)
             diagLine(L10n.t("Masaüstü API", en: "Spaces API"), ok: CGSPrivate.shared.isCoreHealthy)
             diagLine(L10n.t("Dahili Ekran Parlaklık", en: "Built-in Display Brightness"), ok: DisplayServicesPrivate.shared.isDisplayServicesAvailable)
             diagLine(L10n.t("Harici Monitör (DDC)", en: "External Monitor (DDC)"), ok: DisplayServicesPrivate.shared.isArm64DDCAvailable)

@@ -73,7 +73,7 @@ final class ProtectionController: ObservableObject {
             return self.settings.protectionEnabled && self.settings.hideAutoLaunchedApps && !self.isPaused && !self.isSuppressed && now() >= self.settleUntil
         }
         focusGuard.isLogOnly = { [weak self] in self?.settings.logOnly ?? false }
-        focusGuard.isInputMonitorRunning = { [weak self] in self?.input.isRunning ?? false }
+        focusGuard.isInputMonitorRunning = { [weak self] in self?.input.isHealthy ?? false }
         focusGuard.isUserNavigation = { [weak self] in
             guard let self else { return false }
             if self.input.timeSinceNavigation() < self.settings.navWindow { return true }
@@ -212,6 +212,10 @@ final class ProtectionController: ObservableObject {
 
         if !input.isRunning {
             return log(.ignored, "no input monitor (permission missing) — cannot tell user from app", change, trigger)
+        }
+        if !input.isHealthy {
+            focusGuard.syncAnchorToFrontmost()
+            return log(.ignored, "input monitor is not hearing input — cannot tell user from app", change, trigger)
         }
         if nav < settings.navWindow {
             focusGuard.syncAnchorToFrontmost()
