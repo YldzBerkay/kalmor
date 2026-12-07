@@ -1,0 +1,70 @@
+name: Bug report
+description: Something in Kalmor doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this! The details below help reproduce the problem quickly.
+  - type: dropdown
+    id: feature
+    attributes:
+      label: Feature
+      options:
+        - Space & Focus Guard
+        - External monitor control (DDC/CI)
+        - Window snapping & management
+        - Clipboard history
+        - External mouse & keyboard fixes
+        - Finder enhancer
+        - USB-C / Thunderbolt speed HUD
+        - Charger & battery HUD
+        - Reminders & screen time
+        - Setup / permissions
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: "1. Open …\n2. Press …\n3. Expected … but …"
+    validations:
+      required: true
+  - type: input
+    id: kalmor-version
+    attributes:
+      label: Kalmor version
+      description: Customize › General › Updates shows it.
+      placeholder: "1.0.2"
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      description: Apple menu › About This Mac.
+      placeholder: "macOS 26.1"
+    validations:
+      required: true
+  - type: input
+    id: mac-model
+    attributes:
+      label: Mac model
+      placeholder: "MacBook Pro M3, 14-inch"
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Displays & devices (if relevant)
+      description: External monitors (brand/model, connection type), mice, keyboards, other window or menu-bar utilities you run.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (optional)
+      description: |
+        Reproduce the problem while this runs in Terminal, then paste the relevant lines:
+        `log stream --level debug --predicate 'subsystem == "dev.kalmor.Kalmor"'`
+      render: text

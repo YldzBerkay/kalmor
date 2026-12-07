@@ -17,7 +17,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/YldzBerkay/kalmor/build.yml?branch=main&style=for-the-badge&label=Build" alt="Build Status" />
   </a>
   <img src="https://img.shields.io/badge/macOS-14%2B%20(Sonoma%20%E2%86%92%20Tahoe)-1f6feb?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 14+" />
-  <img src="https://img.shields.io/badge/Apple%20Silicon-Native-7c3aed?style=for-the-badge&logo=apple&logoColor=white" alt="Apple Silicon Native" />
+  <img src="https://img.shields.io/badge/Apple%20Silicon-M1%20or%20later-7c3aed?style=for-the-badge&logo=apple&logoColor=white" alt="Apple Silicon (M1 or later) only" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-Noncommercial%20(Personal%20Use)-orange?style=for-the-badge" alt="Noncommercial License" />
   </a>
@@ -57,6 +57,8 @@ macOS is amazing — until a background process yanks you out of your full-scree
 ---
 
 ## Download & Install
+
+> **Requirements:** a Mac with **Apple Silicon (M1 or later)** running **macOS 14 Sonoma or newer**. Intel Macs are not supported.
 
 1. Download the latest **`Kalmor.dmg`** from [**GitHub Releases**](https://github.com/YldzBerkay/kalmor/releases/latest).
 2. Open `Kalmor.dmg` and drag **Kalmor** into your **Applications** folder.
