@@ -2,6 +2,11 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.13] — 2026-12-10
+
+### Fixed
+- **A slow swipe between Spaces no longer gets undone.** macOS usually reports a swipe to another Space about 0.9 seconds after the gesture, but sometimes takes much longer (1.8 seconds was seen). Kalmor only counted a swipe for 1.3 seconds, so it took your own swipe for an app pulling you away and moved you back. A swipe that hasn't produced a Space change yet now counts as the cause of the next one for up to 3 seconds; once it has, an app jumping in right after is still blocked.
+
 ## [1.0.12] — 2026-12-09
 
 ### Fixed
