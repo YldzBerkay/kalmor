@@ -69,6 +69,18 @@ final class UserInputMonitor {
     /// CGEvent field carrying the IOHIDEventType of a gesture; 23 = kIOHIDEventTypeDockSwipe (Space swipe).
     private static let gestureHIDTypeField = CGEventField(rawValue: 110)
     private static let hidDockSwipe: Int64 = 23
+    /// Gesture phase (1 began, 2 changed, 4 ended, 8 cancelled) and cumulative progress of a Dock swipe.
+    private static let gesturePhaseField = CGEventField(rawValue: 132)
+    private static let gestureProgressField = CGEventField(rawValue: 124)
+    private var swipes = SwipeTracker()
+    private var lastSwipePhaseLogged: Int64 = -1
+    private var swipeSawBegan = false
+    private var swipePhasesTrusted = false
+
+    /// A Space swipe is under way, or one has finished and its Space change hasn't arrived yet.
+    func hasPendingSwipe(at t: TimeInterval = now()) -> Bool { swipes.hasPending(at: t) }
+    /// A Space change of `steps` Spaces happened: true if a swipe caused it (and uses that swipe up).
+    func consumeSwipe(steps: Int, at t: TimeInterval) -> Bool { swipes.consume(steps: steps, at: t) }
 
     private static let systemUIOwners: Set<String> = [
         "Dock", "Notification Center", "NotificationCenter",
@@ -316,7 +328,23 @@ final class UserInputMonitor {
         guard let field = Self.gestureHIDTypeField else { return }
         let hid = event.getIntegerValueField(field)
         if hid == Self.hidDockSwipe {
-            record(.trackpadSwipe, t, "dock swipe")
+            let raw = Self.gesturePhaseField.map { event.getIntegerValueField($0) } ?? 0
+            // The phase field is undocumented and has moved between macOS versions. Use it only once this
+            // run has shown a sane "began, then changed" sequence; until then the tracker infers the end
+            // of a swipe from the events stopping.
+            if raw == SwipeTracker.Phase.began { swipeSawBegan = true }
+            else if raw == SwipeTracker.Phase.changed, swipeSawBegan { swipePhasesTrusted = true }
+            var phase: Int64 = swipePhasesTrusted && [1, 2, 4, 8].contains(raw) ? raw : 0
+            // "Cancelled" is counted as an ordinary end for now: whether macOS reports it only for swipes
+            // that really snap back is not confirmed, and wrongly dropping a real swipe would fight the user.
+            if phase == SwipeTracker.Phase.cancelled { phase = SwipeTracker.Phase.ended }
+            swipes.event(phase: phase, at: t)
+            if raw != SwipeTracker.Phase.changed, raw != lastSwipePhaseLogged || t - lastGestureLog > 2 {
+                lastSwipePhaseLogged = raw; lastGestureLog = t
+                let progress = Self.gestureProgressField.map { event.getDoubleValueField($0) } ?? 0
+                Log.input.debug("dock swipe phase=\(raw) trusted=\(self.swipePhasesTrusted) progress=\(progress, format: .fixed(precision: 3))")
+            }
+            record(.trackpadSwipe, t, "dock swipe", log: false)
         } else if t - lastGestureLog > 2 {
             lastGestureLog = t // rate-limited calibration log
             Log.input.debug("gesture event type=\(type.rawValue) hidType=\(hid) (not a Space swipe)")
