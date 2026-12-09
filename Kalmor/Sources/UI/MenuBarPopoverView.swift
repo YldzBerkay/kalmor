@@ -67,6 +67,7 @@ struct MenuBarPopoverView: View {
     @ObservedObject private var usb = USBMonitor.shared
     @ObservedObject private var reminders = ReminderManager.shared
     @ObservedObject private var updater = UpdateChecker.shared
+    @ObservedObject private var keyboardLight = KeyboardBacklight.shared
 
     let onOpenSettings: () -> Void
     let onOpenSetup: () -> Void
@@ -168,6 +169,7 @@ struct MenuBarPopoverView: View {
             finderHiddenFiles = FinderTweaks.showHiddenFiles
             finderPathBar = FinderTweaks.showPathBar
             monitorManager.syncNativeReadings()
+            keyboardLight.refresh()
             battery.refresh()
             usb.refreshConnectedList()
             if let def = PopoverTab(rawValue: settings.defaultPopoverTab) {
@@ -615,6 +617,10 @@ struct MenuBarPopoverView: View {
                 }
             }
 
+            if keyboardLight.isAvailable {
+                keyboardLightCard
+            }
+
             // Clean uncrowded option chips row
             HStack(spacing: 6) {
                 if monitorManager.displays.count > 1 {
@@ -637,6 +643,42 @@ struct MenuBarPopoverView: View {
                 .controlCenterCard()
             }
         }
+    }
+
+    private var keyboardLightCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                Image(systemName: "light.max")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.primary.opacity(0.85))
+                Text(L10n.t("Klavye Işığı", en: "Keyboard Backlight"))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+                Spacer()
+                if keyboardLight.supportsAutoBrightness {
+                    Button {
+                        keyboardLight.setAutoBrightness(!keyboardLight.autoBrightness)
+                    } label: {
+                        Text(L10n.t("Otomatik", en: "Auto"))
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .padding(.horizontal, 8)
+                            .frame(height: 22)
+                    }
+                    .buttonStyle(HoverPillButtonStyle(isActive: keyboardLight.autoBrightness, restingFill: true, cornerRadius: 11))
+                    .help(L10n.t("Ortam ışığına göre otomatik ayarla", en: "Adjust to ambient light automatically"))
+                }
+            }
+            ControlCenterSlider(
+                icon: keyboardLight.brightness < 0.01 ? "light.min" : "light.max",
+                value: Binding(
+                    get: { keyboardLight.brightness },
+                    set: { keyboardLight.setBrightness($0) }
+                ),
+                trailingText: "%\(Int((keyboardLight.brightness * 100).rounded()))"
+            )
+        }
+        .padding(12)
+        .controlCenterCard()
     }
 
     private func clickableBrightnessRow(icon: String, color: Color, title: String, action: ShortcutActionID, delta: Double) -> some View {
