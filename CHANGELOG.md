@@ -2,6 +2,11 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.11] — 2026-12-09
+
+### Fixed
+- **No more false alarm while you type a password.** In a password field, macOS keeps keystrokes away from every input monitor, yet still records them as your latest input. Kalmor's deaf-monitor check saw keys the monitor never got, decided the monitor was deaf, and rebuilt a healthy one, leaving the guard off for a moment. Keystrokes no longer count toward that check while a password field is active, nor for 30 seconds after; clicks and scrolling still do.
+
 ## [1.0.10] — 2026-12-09
 
 ### Fixed
