@@ -271,6 +271,7 @@ final class ProtectionController: ObservableObject {
             return log(.failed, "no usable switch method — enable Mission Control shortcuts", change, trigger)
         }
         noteRevert(for: trigger?.bundleID ?? "unknown")
+        focusGuard.beginSpaceRevert(jumpAt: (trigger?.time ?? change.at) - 0.1, timeout: 12)
         runSwitch(methods, index: 0, targetID: target.id, change: change, trigger: trigger, reason: reason, started: now())
     }
 
@@ -289,6 +290,7 @@ final class ProtectionController: ObservableObject {
         let display = change.displayID
         guard let snap = watcher.peek(), let target = snap.space(targetID),
               let curID = snap.display(display)?.currentSpaceID else {
+            focusGuard.endSpaceRevert(succeeded: false)
             return log(.failed, "lost track of spaces during revert", change, trigger)
         }
         let steps = snap.space(curID).map { abs($0.indexOnDisplay - target.indexOnDisplay) } ?? 1
@@ -318,7 +320,7 @@ final class ProtectionController: ObservableObject {
                 // so a NEW jump right after this one is handled instead of ignored.
                 pendingSelfSwitch = (display, targetID, now() + 0.6)
                 watcher.resync(reason: "revert done")
-                focusGuard.restoreAnchorFocus()
+                focusGuard.endSpaceRevert(succeeded: true)
                 return log(.reverted, "\(reason) via \(method.rawValue) (\(presses) step\(presses == 1 ? "" : "s")) in \((now() - started).ms)", change, trigger)
             }
             if now() > deadline {
@@ -346,6 +348,7 @@ final class ProtectionController: ObservableObject {
                 // and lands on targetID, don't mistakenly revert the user back to the wrong Space!
                 pendingSelfSwitch = (display, targetID, now() + 2.5)
                 watcher.resync(reason: "revert failed")
+                focusGuard.endSpaceRevert(succeeded: false)
                 log(.failed, "all switch methods failed (\(methods.map(\.rawValue).joined(separator: ","))): \(why)", change, trigger)
             }
         }

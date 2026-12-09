@@ -38,7 +38,18 @@ final class FocusGuard {
 
     private(set) var stats = Stats()
     /// The last intentionally focused regular app.
-    private(set) var anchorApp: NSRunningApplication?
+    private(set) var anchorApp: NSRunningApplication? {
+        didSet {
+            guard oldValue?.processIdentifier != anchorApp?.processIdentifier else { return }
+            anchorHistory.append((oldValue, now()))
+            if anchorHistory.count > 16 { anchorHistory.removeFirst(anchorHistory.count - 16) }
+        }
+    }
+    /// Previous anchors and when they were replaced, so a Space revert can find who had focus before the jump.
+    private var anchorHistory: [(app: NSRunningApplication?, replacedAt: TimeInterval)] = []
+    /// While Kalmor walks back to the previous Space, apps on the Spaces it passes activate; those are ours.
+    private var spaceRevertUntil: TimeInterval = 0
+    private var revertAnchor: NSRunningApplication?
 
     /// PIDs launched recently — used to detect background/automated launches (e.g. godot, scripts).
     private var recentLaunches: [pid_t: TimeInterval] = [:]
@@ -102,9 +113,27 @@ final class FocusGuard {
         }
     }
 
-    /// Re-activate the anchor app (e.g. after Kalmor finishes switching back to the previous Space).
-    func restoreAnchorFocus() {
-        guard let anchor = anchorApp, !anchor.isTerminated else { return }
+    /// Kalmor is about to switch back to the Space the user was on. The app that jumped in may already be
+    /// the anchor; put back the app that had focus before `jumpAt`, and stand aside while the switch runs so
+    /// apps on the Spaces it passes (and on the target) are not treated as focus steals.
+    func beginSpaceRevert(jumpAt: TimeInterval, timeout: TimeInterval) {
+        if let entry = anchorHistory.first(where: { $0.replacedAt > jumpAt }),
+           let before = entry.app, !before.isTerminated {
+            anchorApp = before
+        }
+        revertAnchor = anchorApp
+        spaceRevertUntil = now() + timeout
+    }
+
+    /// The switch back finished. On success, give focus back to the app the user was using before the jump.
+    func endSpaceRevert(succeeded: Bool) {
+        spaceRevertUntil = 0
+        defer { revertAnchor = nil }
+        guard succeeded, let anchor = revertAnchor, !anchor.isTerminated else {
+            syncAnchorToFrontmost()
+            return
+        }
+        anchorApp = anchor
         reclaimFocus(to: anchor)
     }
 
@@ -166,6 +195,10 @@ final class FocusGuard {
 
         // If this is our own reclaim bringing back the anchor app, accept it silently.
         if t < reclaimingUntil, anchorApp?.processIdentifier == pid {
+            return
+        }
+        // Kalmor is switching back to the previous Space: these activations come from that switch.
+        if t < spaceRevertUntil {
             return
         }
 
