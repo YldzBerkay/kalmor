@@ -96,7 +96,7 @@ Click the **Kalmor** icon in your menu bar (or use `⌘1`–`⌘4` inside the po
 
 - **Windows (`⌘1`)**: Snap windows via **drag-to-edge** (with translucent preview) or keyboard shortcuts, toggle **Smart Green Button** (`⌥ + click` still enters native Fullscreen), and toggle **Auto-Quit on Last Window Close**.
 - **Guard (`⌘2`)**: Keep your focus and Space locked when background scripts, popups, or browser tabs try to steal attention. Press **`⌃⌥⌘P`** anytime to pause protection for 30 seconds.
-- **Displays (`⌘3`)**: Adjust brightness, contrast, and speaker volume on built-in & external monitors with native Control Center sliders or your Mac keyboard's F1/F2/F10–F12 keys.
+- **Displays (`⌘3`)**: Adjust brightness, contrast, and speaker volume on built-in & external monitors with native Control Center sliders or your Mac keyboard's F1/F2/F10–F12 keys. On MacBooks, a **Keyboard Backlight** slider (with Auto) sits right below.
 - **Tools (`⌘4`)**: View live **Battery & Power** stats (time remaining, wattage, health, cycles), see **USB-C / Thunderbolt Link Speed** on plug-in (with 1-click Eject), access **Clipboard History** (text + screenshots), and toggle **External Mouse Reverse Scroll**, **Side Buttons**, **Windows `Home`/`End`**, and **Finder `⌘X → ⌘V`**.
 
 ### Default Keyboard Shortcuts *(100% Customizable in Customize › Shortcuts)*

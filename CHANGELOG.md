@@ -2,6 +2,11 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.14] — 2026-12-10
+
+### Added
+- **Keyboard backlight control.** The Displays tab has a new Keyboard Backlight card: a slider for your MacBook's keyboard light and an Auto button that lets macOS follow the ambient light, as in Control Center. It reads the current level each time you open the menu, so changes made with the keyboard's own keys show up too. There is no public API for this, so Kalmor loads it at runtime; if a macOS update changes it, the card simply hides.
+
 ## [1.0.13] — 2026-12-10
 
 ### Fixed
