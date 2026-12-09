@@ -2,6 +2,14 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.15] — 2026-12-10
+
+### Fixed
+- **A busy app can no longer freeze Kalmor and blind the guard.** When an app that was still launching (seen with Godot started in the background) didn't answer, Kalmor waited for it and froze for seconds. macOS then switched Kalmor's input monitor off, your own swipes went unseen, and the guard undid them, sometimes walking back and forth across Spaces. Kalmor now gives focus back without waiting on the other app, uses short timeouts when it watches apps for new or closed windows, and for 3 seconds after its input monitor was interrupted it lets changes through instead of guessing.
+- **Swipes between Spaces are matched to the change they cause.** macOS changes the Space when the swipe animation ends: about 0.9 seconds after your fingers lift, and up to 5 seconds was measured. Kalmor used fixed time windows, which were too short for slow animations. It now follows each swipe and keeps it until the next Space change arrives (up to 6 seconds), then uses it up, so one swipe can't excuse a later jump by an app.
+- **Switching you back no longer sets off a false alarm.** Kalmor mistook the keys it sends to switch you back for input its monitor had missed, and rebuilt a healthy monitor after every switch-back.
+- **Faster switch-back on macOS 27.** The instant swipe is ignored by macOS 27 and only delayed the switch-back by about a second, so Kalmor no longer tries it there.
+
 ## [1.0.14] — 2026-12-10
 
 ### Added
