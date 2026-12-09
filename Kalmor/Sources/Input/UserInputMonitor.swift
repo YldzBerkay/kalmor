@@ -209,6 +209,9 @@ final class UserInputMonitor {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             let why = type == .tapDisabledByTimeout ? "timeout" : "user input / secure input"
             Log.input.notice("event tap disabled by system (\(why, privacy: .public)); re-enabling")
+            // Secure input switches the tap off this way. The 2 s health tick can miss a short secure
+            // session (a quick sudo prompt), so start the keystroke-exclusion window here too.
+            if type == .tapDisabledByUserInput { lastSecureInput = now() }
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return
         }
