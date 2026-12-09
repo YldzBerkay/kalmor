@@ -83,6 +83,10 @@ final class UserInputMonitor {
     private var tapInstalledAt: TimeInterval = -.infinity
     private var lastDeafRestart: TimeInterval = -.infinity
     private var deafLogged = false
+    /// Last time the tap was known to be missing input (switched off by macOS, or found deaf).
+    private var lastBlindAt: TimeInterval = -.infinity
+    /// Input from just before and during a blind spell is lost, so "no input seen" proves nothing for a while.
+    private static let blindGrace: TimeInterval = 3.0
     /// Last time secure input was seen on; keystrokes typed under it never reach the tap.
     private var lastSecureInput: TimeInterval = -.infinity
 
@@ -95,6 +99,7 @@ final class UserInputMonitor {
     var isHealthy: Bool {
         guard let tap else { return false }
         if !CGEvent.tapIsEnabled(tap: tap) {
+            lastBlindAt = now()
             CGEvent.tapEnable(tap: tap, enable: true)
             if !CGEvent.tapIsEnabled(tap: tap) { recoverDeafTap(reason: "tap stays disabled"); return false }
         }
@@ -114,6 +119,7 @@ final class UserInputMonitor {
             recoverDeafTap(reason: String(format: "user input %.1fs ago, tap last heard %.1fs ago", sysLast, seen))
             return false
         }
+        if now() - lastBlindAt < Self.blindGrace { return false }
         deafLogged = false
         return true
     }
@@ -124,6 +130,7 @@ final class UserInputMonitor {
             deafLogged = true
         }
         let t = now()
+        lastBlindAt = t
         guard t - lastDeafRestart > 5 else { return }
         lastDeafRestart = t
         DispatchQueue.main.async { [weak self] in
@@ -212,6 +219,8 @@ final class UserInputMonitor {
             // Secure input switches the tap off this way. The 2 s health tick can miss a short secure
             // session (a quick sudo prompt), so start the keystroke-exclusion window here too.
             if type == .tapDisabledByUserInput { lastSecureInput = now() }
+            // A timeout means the main thread was stuck and the events queued meanwhile were dropped.
+            if type == .tapDisabledByTimeout { lastBlindAt = now() }
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return
         }

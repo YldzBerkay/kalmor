@@ -315,11 +315,19 @@ final class FocusGuard {
     private func reclaimFocus(to anchor: NSRunningApplication) {
         reclaimingUntil = now() + 0.35
         anchor.activate(options: [.activateIgnoringOtherApps])
-        if AXIsProcessTrusted() {
-            let axApp = AXUIElementCreateApplication(anchor.processIdentifier)
+        guard AXIsProcessTrusted() else { return }
+        // Off the main thread: a busy app (one still launching, a game compiling shaders) can take the
+        // full accessibility timeout to answer, and a blocked main thread makes macOS switch off the
+        // input monitor, after which the guard can no longer tell the user's swipes from an app's.
+        let pid = anchor.processIdentifier
+        Self.axQueue.async {
+            let axApp = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(axApp, 0.5)
             AXUIElementSetAttributeValue(axApp, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         }
     }
+
+    private static let axQueue = DispatchQueue(label: "dev.kalmor.focusguard.ax", qos: .userInteractive)
 
     /// 5 focus-blocks for the same app within 4 s → back off for 8 s to avoid tug-of-war.
     private func noteBlock(for key: String, at t: TimeInterval) {

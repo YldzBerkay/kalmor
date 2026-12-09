@@ -25,7 +25,7 @@ final class AutoQuitManager {
     func start() {
         guard AXIsProcessTrusted() else { return }
         stop()
-        NSWorkspace.shared.runningApplications.forEach(observe)
+        NSWorkspace.shared.runningApplications.forEach { observe($0) }
         let nc = NSWorkspace.shared.notificationCenter
         wsObservers.append(nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
             if let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication {
@@ -46,7 +46,7 @@ final class AutoQuitManager {
         Array(observers.keys).forEach(unobserve)
     }
 
-    private func observe(_ app: NSRunningApplication) {
+    private func observe(_ app: NSRunningApplication, isRetry: Bool = false) {
         let pid = app.processIdentifier
         guard app.activationPolicy == .regular, pid != getpid(), observers[pid] == nil else { return }
         if let id = app.bundleIdentifier, Self.alwaysExcluded.contains(id) { return }
@@ -54,8 +54,16 @@ final class AutoQuitManager {
         var observer: AXObserver?
         guard AXObserverCreate(pid, autoQuitWindowDestroyedCallback, &observer) == .success, let observer else { return }
         let axApp = AXUIElementCreateApplication(pid)
+        // An app that is still launching may not answer; never hold the main thread for it.
+        AXUIElementSetMessagingTimeout(axApp, 0.25)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
-        guard AXObserverAddNotification(observer, axApp, kAXUIElementDestroyedNotification as CFString, refcon) == .success else {
+        let err = AXObserverAddNotification(observer, axApp, kAXUIElementDestroyedNotification as CFString, refcon)
+        guard err == .success else {
+            if err == .cannotComplete, !isRetry {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self, weak app] in
+                    if let self, let app, !app.isTerminated { self.observe(app, isRetry: true) }
+                }
+            }
             return
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
@@ -96,6 +104,7 @@ final class AutoQuitManager {
     /// Counts remaining standard or dialog windows (including minimized windows — minimizing should NOT quit the app!).
     private func countOpenWindows(for pid: pid_t) -> Int {
         let axApp = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(axApp, 0.5)
         var windowsRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef) == .success,
               let windows = windowsRef as? [AXUIElement] else {

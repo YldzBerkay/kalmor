@@ -23,7 +23,10 @@ final class SpaceSwitcher {
     private(set) var hotKeys = SymbolicHotKeys.load()
     private(set) var instantSwipeSuccesses = 0
     private(set) var instantSwipeFailures = 0
-    private(set) var instantSwipeAutoDisabled = false
+    private(set) var instantSwipeAutoDisabled =
+        UserDefaults.standard.string(forKey: SpaceSwitcher.swipeDisabledKey) == ProcessInfo.processInfo.operatingSystemVersionString
+    /// Holds the macOS version the instant swipe was found not to work on; a macOS update tries it again.
+    private static let swipeDisabledKey = "instantSwipeDisabledOnOS"
 
     // Undocumented CGEvent fields for DockSwipe (InstantSpaceSwitcher technique, works with SIP enabled).
     private static let kCGSEventTypeField            = CGEventField(rawValue: 55)
@@ -56,6 +59,7 @@ final class SpaceSwitcher {
             instantSwipeFailures += 1
             if instantSwipeSuccesses == 0 && instantSwipeFailures >= 3 {
                 instantSwipeAutoDisabled = true
+                UserDefaults.standard.set(ProcessInfo.processInfo.operatingSystemVersionString, forKey: Self.swipeDisabledKey)
                 Log.switcher.notice("disabling instantDockSwipe: never succeeded on this macOS; using keyboard shortcuts")
             }
         }

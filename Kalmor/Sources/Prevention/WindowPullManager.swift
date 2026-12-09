@@ -34,7 +34,7 @@ final class WindowPullManager {
 
     func start() {
         guard AXIsProcessTrusted() else { Log.prevention.info("not starting: no Accessibility permission"); return }
-        NSWorkspace.shared.runningApplications.forEach(observe)
+        NSWorkspace.shared.runningApplications.forEach { observe($0) }
         let nc = NSWorkspace.shared.notificationCenter
         wsObservers.append(nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
             if let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { self?.observe(app) }
@@ -51,15 +51,22 @@ final class WindowPullManager {
         Array(observers.keys).forEach(unobserve)
     }
 
-    private func observe(_ app: NSRunningApplication) {
+    private func observe(_ app: NSRunningApplication, isRetry: Bool = false) {
         let pid = app.processIdentifier
         guard app.activationPolicy == .regular, pid != getpid(), observers[pid] == nil else { return }
         var observer: AXObserver?
         guard AXObserverCreate(pid, axWindowCreatedCallback, &observer) == .success, let observer else { return }
         let appElement = AXUIElementCreateApplication(pid)
+        // An app that is still launching may not answer; never hold the main thread for it.
+        AXUIElementSetMessagingTimeout(appElement, 0.25)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         let err = AXObserverAddNotification(observer, appElement, kAXWindowCreatedNotification as CFString, refcon)
         guard err == .success else {
+            if err == .cannotComplete, !isRetry {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self, weak app] in
+                    if let self, let app, !app.isTerminated { self.observe(app, isRetry: true) }
+                }
+            }
             Log.prevention.debug("cannot observe \(app.localizedName ?? "?", privacy: .public): AXError \(err.rawValue)")
             return
         }
@@ -81,6 +88,7 @@ final class WindowPullManager {
 
         // Only real document windows — skip sheets, dialogs, popovers, tooltips.
         var subrole: CFTypeRef?
+        AXUIElementSetMessagingTimeout(element, 0.25)
         AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subrole)
         guard (subrole as? String) == (kAXStandardWindowSubrole as String) else { return }
 
