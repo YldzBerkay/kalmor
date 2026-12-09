@@ -2,6 +2,11 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.10] — 2026-12-09
+
+### Fixed
+- **Switching you back no longer gets undone.** When an app pulled you to another Space, Kalmor started switching you back, but its focus guard still treated the app that jumped in as the one to keep. On the way back it pushed down the apps on the Spaces it passed, then gave focus to the jumping app again, and macOS moved you right back to it. The focus guard now remembers which app you were using before the jump, steps aside while Kalmor switches back, and returns focus to that app when it lands.
+
 ## [1.0.9] — 2026-12-08
 
 ### Fixed
