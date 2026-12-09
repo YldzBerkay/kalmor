@@ -95,6 +95,8 @@ final class UserInputMonitor {
     private var tapInstalledAt: TimeInterval = -.infinity
     private var lastDeafRestart: TimeInterval = -.infinity
     private var deafLogged = false
+    /// Last time the tap saw one of Kalmor's own synthetic events.
+    private var lastSyntheticHeard: TimeInterval = -.infinity
     /// Last time the tap was known to be missing input (switched off by macOS, or found deaf).
     private var lastBlindAt: TimeInterval = -.infinity
     /// Input from just before and during a blind spell is lost, so "no input seen" proves nothing for a while.
@@ -125,7 +127,7 @@ final class UserInputMonitor {
         let sysLast = watched
             .map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }
             .min() ?? .infinity
-        let seen = min(timeSinceLeftClick(), timeSinceAny())
+        let seen = min(timeSinceLeftClick(), timeSinceAny(), now() - lastSyntheticHeard)
         // Only input that happened after this tap was installed can prove it deaf.
         if sysLast < 30, sysLast < now() - tapInstalledAt - 0.5, seen - sysLast > 1.5 {
             recoverDeafTap(reason: String(format: "user input %.1fs ago, tap last heard %.1fs ago", sysLast, seen))
@@ -236,7 +238,12 @@ final class UserInputMonitor {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return
         }
-        if event.getIntegerValueField(.eventSourceUserData) == Self.syntheticMarker { return }
+        if event.getIntegerValueField(.eventSourceUserData) == Self.syntheticMarker {
+            // Kalmor's own keys (a switch-back, a paste) move the system's input counters too. They are not
+            // user input, but hearing them proves the tap works, so the deaf check must count them.
+            lastSyntheticHeard = now()
+            return
+        }
 
         let t = now()
         switch type {
