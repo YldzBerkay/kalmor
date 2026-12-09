@@ -2,6 +2,11 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.12] — 2026-12-09
+
+### Fixed
+- **Quick password prompts are caught too.** 1.0.11 only checked for a password field every 2 seconds, so a short one (such as a quick sudo prompt) could open and close between checks and still trigger a needless rebuild of the input monitor. Kalmor now also notes the moment macOS switches the monitor off for a password field, so every one is caught however brief.
+
 ## [1.0.11] — 2026-12-09
 
 ### Fixed
