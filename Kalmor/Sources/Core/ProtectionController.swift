@@ -176,7 +176,16 @@ final class ProtectionController: ObservableObject {
 
     // MARK: Decision
 
+    /// When the last Space change (on any display) was seen; a trackpad swipe after it hasn't landed yet.
+    private var lastSpaceChangeAt: TimeInterval = -.infinity
+    /// How late a swipe's own Space change may still arrive.
+    private static let slowSwipeWindow: TimeInterval = 3.0
+
     private func handle(_ change: SpaceChange) {
+        // A Space swipe made after the previous change is still waiting for its own change. macOS can take
+        // well over the usual ~0.9 s to report it (seen at 1.8 s), longer than the navigation window.
+        let unlandedSwipe = input.lastNavigation.map { $0.kind == .trackpadSwipe && $0.time > lastSpaceChangeAt } ?? false
+        lastSpaceChangeAt = max(lastSpaceChangeAt, change.at)
         // 1. Our own switch-back (and intermediate steps of a multi-step ⌃arrow walk).
         if let p = pendingSelfSwitch, p.displayID == change.displayID, change.at < p.deadline {
             Log.decision.debug("self-induced change \(change.description, privacy: .public) — ignored")
@@ -199,11 +208,11 @@ final class ProtectionController: ObservableObject {
 
         // 4. Give the didActivateApplication notification a moment to arrive, then classify.
         DispatchQueue.main.asyncAfter(deadline: .now() + settings.decisionDelay) { [weak self] in
-            self?.classify(change)
+            self?.classify(change, unlandedSwipe: unlandedSwipe)
         }
     }
 
-    private func classify(_ change: SpaceChange) {
+    private func classify(_ change: SpaceChange, unlandedSwipe: Bool = false) {
         let nav = input.timeSinceNavigation(at: change.at)
         let any = input.timeSinceAny(at: change.at)
         let trigger = activations.trigger(around: change.at)
@@ -220,6 +229,10 @@ final class ProtectionController: ObservableObject {
         if nav < settings.navWindow {
             focusGuard.syncAnchorToFrontmost()
             return log(.allowed, "user navigation \(inputDesc)", change, trigger)
+        }
+        if unlandedSwipe, nav < Self.slowSwipeWindow {
+            focusGuard.syncAnchorToFrontmost()
+            return log(.allowed, "trackpad swipe that landed late \(inputDesc)", change, trigger)
         }
         if input.didClickNotificationZone(within: 2.8, at: change.at) {
             focusGuard.syncAnchorToFrontmost()
