@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import CoreGraphics
 
 /// What kind of physical input we saw last.
@@ -82,6 +83,8 @@ final class UserInputMonitor {
     private var tapInstalledAt: TimeInterval = -.infinity
     private var lastDeafRestart: TimeInterval = -.infinity
     private var deafLogged = false
+    /// Last time secure input was seen on; keystrokes typed under it never reach the tap.
+    private var lastSecureInput: TimeInterval = -.infinity
 
     /// True only when the tap exists, is enabled, AND is actually hearing the user.
     ///
@@ -96,8 +99,13 @@ final class UserInputMonitor {
             if !CGEvent.tapIsEnabled(tap: tap) { recoverDeafTap(reason: "tap stays disabled"); return false }
         }
         // Every hardware input type the tap listens for, scrolling included: a user who only scrolls or
-        // swipes would otherwise never reveal a deaf tap.
-        let sysLast = ([.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel] as [CGEventType])
+        // swipes would otherwise never reveal a deaf tap. While secure input is on (a password field),
+        // keystrokes never reach any tap but still move the HID counter, so leave keyDown out then, and
+        // for the 30 s window after, when the last keystroke counted may still be one the tap never got.
+        if IsSecureEventInputEnabled() { lastSecureInput = now() }
+        var watched: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
+        if now() - lastSecureInput > 30 { watched.append(.keyDown) }
+        let sysLast = watched
             .map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }
             .min() ?? .infinity
         let seen = min(timeSinceLeftClick(), timeSinceAny())
