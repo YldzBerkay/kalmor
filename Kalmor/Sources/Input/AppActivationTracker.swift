@@ -19,7 +19,7 @@ final class AppActivationTracker {
         ) { [weak self] note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
             let rec = ActivationRecord(bundleID: app.bundleIdentifier, name: app.localizedName ?? "?",
-                                       pid: app.processIdentifier, time: now())
+                                       pid: app.processIdentifier, time: now() - MainThreadLag.shared.recent)
             self?.recent.append(rec)
             if (self?.recent.count ?? 0) > 32 { self?.recent.removeFirst() }
             Log.activation.debug("activated \(rec.description, privacy: .public)")

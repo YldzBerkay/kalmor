@@ -85,7 +85,7 @@ final class SpaceWatcher {
             if prev != d.currentSpaceID {
                 changes.append(SpaceChange(displayID: d.displayID, fromID: prev, toID: d.currentSpaceID,
                                            from: old.space(prev), to: new.space(d.currentSpaceID),
-                                           before: old, after: new, at: t))
+                                           before: old, after: new, at: t - MainThreadLag.shared.recent))
             }
         }
 

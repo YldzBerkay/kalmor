@@ -46,6 +46,7 @@ final class ProtectionController: ObservableObject {
     // MARK: Lifecycle
 
     func start() {
+        MainThreadLag.shared.start()
         for (name, ok) in CGSPrivate.shared.healthReport() {
             Log.cgs.info("\(name, privacy: .public): \(ok ? "ok" : "MISSING", privacy: .public)")
         }

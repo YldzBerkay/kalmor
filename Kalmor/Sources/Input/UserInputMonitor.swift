@@ -59,6 +59,13 @@ final class UserInputMonitor {
 
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    /// The tap runs on its own thread, so nothing that keeps the main thread busy (a slow accessibility
+    /// answer from an app that is still launching) can make macOS switch the tap off for not responding.
+    /// That thread only stamps each event with its arrival time and hands it to the main thread, where
+    /// all the state below lives; nothing else is touched off the main thread except `shared`.
+    private static let tapThread = TapThread()
+    /// The little state the tap thread and the main thread both use.
+    private let shared = SharedTapState()
     private var lastLauncherHotkey: TimeInterval = -.infinity
     private var lastFinderClickTime: TimeInterval = -.infinity
     private var lastGestureLog: TimeInterval = 0
@@ -127,7 +134,7 @@ final class UserInputMonitor {
         let sysLast = watched
             .map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }
             .min() ?? .infinity
-        let seen = min(timeSinceLeftClick(), timeSinceAny(), now() - lastSyntheticHeard)
+        let seen = min(timeSinceLeftClick(), timeSinceAny(), now() - lastSyntheticHeard, now() - shared.lastHeard)
         // Only input that happened after this tap was installed can prove it deaf.
         if sysLast < 30, sysLast < now() - tapInstalledAt - 0.5, seen - sysLast > 1.5 {
             recoverDeafTap(reason: String(format: "user input %.1fs ago, tap last heard %.1fs ago", sysLast, seen))
@@ -202,9 +209,10 @@ final class UserInputMonitor {
             return false
         }
         self.tap = tap
+        shared.setTap(tap)
         tapInstalledAt = now()
         runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        Self.tapThread.add(runLoopSource)
         CGEvent.tapEnable(tap: tap, enable: true)
         Log.input.info("event tap installed; desktop shortcuts enabled: \(self.hotKeys.enabledDesktopShortcutCount, privacy: .public)")
         // Check every 2 s, so a deaf tap is rebuilt right away instead of only when a decision is needed.
@@ -222,30 +230,45 @@ final class UserInputMonitor {
 
     func stop() {
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
-        if let src = runLoopSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), src, .commonModes) }
+        if let src = runLoopSource { Self.tapThread.remove(src) }
+        shared.setTap(nil)
         tap = nil; runLoopSource = nil
     }
 
-    fileprivate func handle(type: CGEventType, event: CGEvent) {
+    /// Runs on the tap thread. Must return at once: stamp the event, copy it, hand it to the main thread.
+    fileprivate func receive(type: CGEventType, event: CGEvent) {
+        let t = now()
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            let why = type == .tapDisabledByTimeout ? "timeout" : "user input / secure input"
-            Log.input.notice("event tap disabled by system (\(why, privacy: .public)); re-enabling")
-            // Secure input switches the tap off this way. The 2 s health tick can miss a short secure
-            // session (a quick sudo prompt), so start the keystroke-exclusion window here too.
-            if type == .tapDisabledByUserInput { lastSecureInput = now() }
-            // A timeout means the main thread was stuck and the events queued meanwhile were dropped.
-            if type == .tapDisabledByTimeout { lastBlindAt = now() }
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            // Switch it back on right here, without waiting for the main thread.
+            shared.reenableTap()
+            DispatchQueue.main.async { [weak self] in self?.tapWasDisabled(type, at: t) }
             return
         }
+        shared.noteHeard(at: t)
+        guard let copy = event.copy() else { return }
+        DispatchQueue.main.async { [weak self] in self?.handle(type: type, event: copy, at: t) }
+    }
+
+    private func tapWasDisabled(_ type: CGEventType, at t: TimeInterval) {
+        let why = type == .tapDisabledByTimeout ? "timeout" : "user input / secure input"
+        Log.input.notice("event tap disabled by system (\(why, privacy: .public)); re-enabled")
+        // Secure input switches the tap off this way. The 2 s health tick can miss a short secure
+        // session (a quick sudo prompt), so start the keystroke-exclusion window here too.
+        if type == .tapDisabledByUserInput { lastSecureInput = t }
+        // A timeout means events were dropped while the tap was off.
+        if type == .tapDisabledByTimeout { lastBlindAt = t }
+    }
+
+    /// Main thread. `t` is when the event reached the tap, which can be earlier than now if the main
+    /// thread was busy.
+    private func handle(type: CGEventType, event: CGEvent, at t: TimeInterval) {
         if event.getIntegerValueField(.eventSourceUserData) == Self.syntheticMarker {
             // Kalmor's own keys (a switch-back, a paste) move the system's input counters too. They are not
             // user input, but hearing them proves the tap works, so the deaf check must count them.
-            lastSyntheticHeard = now()
+            lastSyntheticHeard = t
             return
         }
 
-        let t = now()
         switch type {
         case .keyDown:
             classifyKey(event, at: t)
@@ -446,7 +469,55 @@ final class UserInputMonitor {
 private func inputTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
                               refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
     if let refcon {
-        Unmanaged<UserInputMonitor>.fromOpaque(refcon).takeUnretainedValue().handle(type: type, event: event)
+        Unmanaged<UserInputMonitor>.fromOpaque(refcon).takeUnretainedValue().receive(type: type, event: event)
     }
     return Unmanaged.passUnretained(event)
+}
+
+/// State shared between the tap thread and the main thread, behind one lock.
+private final class SharedTapState: @unchecked Sendable {
+    private var lock = os_unfair_lock()
+    private var tap: CFMachPort?
+    private var heard: TimeInterval = -.infinity
+
+    func setTap(_ tap: CFMachPort?) { os_unfair_lock_lock(&lock); self.tap = tap; os_unfair_lock_unlock(&lock) }
+    func reenableTap() {
+        os_unfair_lock_lock(&lock); let t = tap; os_unfair_lock_unlock(&lock)
+        if let t { CGEvent.tapEnable(tap: t, enable: true) }
+    }
+    /// When the tap last received any event (the user's or Kalmor's own).
+    func noteHeard(at t: TimeInterval) { os_unfair_lock_lock(&lock); heard = t; os_unfair_lock_unlock(&lock) }
+    var lastHeard: TimeInterval { os_unfair_lock_lock(&lock); defer { os_unfair_lock_unlock(&lock) }; return heard }
+}
+
+/// A thread that does nothing but service event-tap sources.
+private final class TapThread {
+    private var runLoop: CFRunLoop?
+    private let ready = DispatchSemaphore(value: 0)
+
+    init() {
+        let thread = Thread { [weak self] in
+            self?.runLoop = CFRunLoopGetCurrent()
+            // A run loop with no sources returns at once; a far-future timer keeps it alive.
+            let keepAlive = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault, CFAbsoluteTimeGetCurrent() + 1e10, 1e10, 0, 0) { _ in }
+            CFRunLoopAddTimer(CFRunLoopGetCurrent(), keepAlive, .commonModes)
+            self?.ready.signal()
+            CFRunLoopRun()
+        }
+        thread.name = "dev.kalmor.input-tap"
+        thread.qualityOfService = .userInteractive
+        thread.start()
+        ready.wait()
+    }
+
+    func add(_ source: CFRunLoopSource?) {
+        guard let runLoop, let source else { return }
+        CFRunLoopAddSource(runLoop, source, .commonModes)
+        CFRunLoopWakeUp(runLoop)
+    }
+
+    func remove(_ source: CFRunLoopSource) {
+        guard let runLoop else { return }
+        CFRunLoopRemoveSource(runLoop, source, .commonModes)
+    }
 }
