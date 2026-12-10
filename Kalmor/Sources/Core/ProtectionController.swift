@@ -64,6 +64,15 @@ final class ProtectionController: ObservableObject {
         }
         pull.start()
 
+        // Window-server queries stay off the main thread: while an app is launching they can take
+        // seconds, and a blocked main thread makes macOS switch off the input monitor.
+        focusGuard.focusFrontWindow = { [weak self] app in
+            guard let switcher = self?.switcher else { return }
+            Self.windowQueue.async {
+                guard let wid = switcher.frontWindow(of: app) else { return }
+                _ = switcher.focusWindow(wid, pid: app.processIdentifier)
+            }
+        }
         focusGuard.isFocusBlockingEnabled = { [weak self] in
             guard let self else { return false }
             return self.settings.protectionEnabled && self.settings.blockAutoFocus && !self.isPaused && !self.isSuppressed && now() >= self.settleUntil
@@ -239,7 +248,9 @@ final class ProtectionController: ObservableObject {
             return log(.allowed, "link/button click \(inputDesc)", change, trigger)
         }
         let frontBundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        if input.didOpenLinkGesture(within: 3.0, at: change.at),
+        // Not right after Kalmor itself put a browser back in front (blocking a focus steal): that
+        // activation is ours, not a link the user opened.
+        if input.didOpenLinkGesture(within: 3.0, at: change.at), now() - focusGuard.lastReclaimAt > 1.5,
            BrowserApps.isBrowser(trigger?.bundleID) || BrowserApps.isBrowser(frontBundle) {
             focusGuard.syncAnchorToFrontmost()
             return log(.allowed, "link opened in browser \(inputDesc)", change, trigger)
@@ -265,6 +276,27 @@ final class ProtectionController: ObservableObject {
         revert(change, trigger: trigger, reason: "automatic switch \(inputDesc)")
     }
 
+    private static let windowQueue = DispatchQueue(label: "dev.kalmor.windows", qos: .userInteractive)
+
+    /// `SpaceSwitcher.windowLeading`, asked off the main thread and given 150 ms: if the window server is
+    /// slow to answer (an app is launching), the switch-back goes ahead with the shortcuts instead.
+    private func leadingWindow(of app: NSRunningApplication, to target: CGSSpaceID, from current: CGSSpaceID) -> CGWindowID? {
+        final class Box { var id: CGWindowID? }
+        let box = Box(), done = DispatchSemaphore(value: 0), switcher = self.switcher
+        Self.windowQueue.async {
+            box.id = switcher.windowLeading(app, to: target, from: current)
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + 0.15) == .success else {
+            Log.switcher.info("window list slow to answer; using shortcuts")
+            return nil
+        }
+        return box.id
+    }
+
+    /// Window to focus for the one-animation switch-back, chosen when the revert starts.
+    private var revertWindow: (id: CGWindowID, pid: pid_t)?
+
     private func revert(_ change: SpaceChange, trigger: ActivationRecord?, reason: String) {
         guard let fresh = watcher.peek(), let target = fresh.space(change.fromID) else {
             return log(.failed, "previous space vanished before revert", change, trigger)
@@ -273,14 +305,28 @@ final class ProtectionController: ObservableObject {
         if let cur = fresh.display(change.displayID)?.currentSpaceID, cur != change.toID {
             return log(.ignored, "space changed again before revert", change, trigger)
         }
-        let methods = switcher.candidateMethods(to: target, from: fresh.space(change.toID),
+        var methods = switcher.candidateMethods(to: target, from: fresh.space(change.toID),
                                                 allowInstantSwipe: settings.instantSwitchBack,
                                                 allowCGS: settings.allowCGSSwitchFallback)
+        // The shortcuts walk one Space per animation (about a second each). Focusing the window the user
+        // was in goes straight to its Space in one, so try that before them when it is sure to lead there.
+        let jumpAt = (trigger?.time ?? change.at) - 0.1
+        revertWindow = nil
+        // Not when that app is already frontmost (focus was given back but the Space moved anyway):
+        // focusing its window again changes nothing then, and waiting for it only delays the shortcuts.
+        // Only for two or more Spaces away: one step by shortcut takes about as long, and is surer.
+        let stepsAway = fresh.space(change.toID).map { abs($0.indexOnDisplay - target.indexOnDisplay) } ?? 1
+        if stepsAway >= 2, let app = focusGuard.appBeforeJump(at: jumpAt),
+           NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier,
+           let wid = leadingWindow(of: app, to: target.id, from: change.toID) {
+            revertWindow = (wid, app.processIdentifier)
+            methods.insert(.focusWindow, at: methods.first == .instantDockSwipe ? 1 : 0)
+        }
         guard !methods.isEmpty else {
             return log(.failed, "no usable switch method — enable Mission Control shortcuts", change, trigger)
         }
         noteRevert(for: trigger?.bundleID ?? "unknown")
-        focusGuard.beginSpaceRevert(jumpAt: (trigger?.time ?? change.at) - 0.1, timeout: 12)
+        focusGuard.beginSpaceRevert(jumpAt: jumpAt, timeout: 12)
         runSwitch(methods, index: 0, targetID: target.id, change: change, trigger: trigger, reason: reason, started: now())
     }
 
@@ -307,6 +353,7 @@ final class ProtectionController: ObservableObject {
         switch method {
         case .instantDockSwipe: timeout = 0.45 * Double(max(1, steps))
         case .cgsPrivate:       timeout = 0.6
+        case .focusWindow:      timeout = 0.8
         default:                timeout = 3.0 + 1.2 * Double(max(0, steps - 1))
         }
         let deadline = now() + timeout
@@ -315,7 +362,10 @@ final class ProtectionController: ObservableObject {
         var lastSeen = curID
         var lastPress = now()
         var presses = 1
-        guard switcher.perform(method, to: target, from: snap.space(curID)) else {
+        let performed = method == .focusWindow
+            ? (revertWindow.map { switcher.focusWindow($0.id, pid: $0.pid) } ?? false)
+            : switcher.perform(method, to: target, from: snap.space(curID))
+        guard performed else {
             return next("could not perform \(method.rawValue)")
         }
 

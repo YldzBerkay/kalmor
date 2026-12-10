@@ -34,6 +34,8 @@ final class FocusGuard {
     var didClickNotificationBanner: () -> Bool = { false }
     var didUserClickApp: (pid_t) -> Bool = { _ in false }
     var isProtected: (String?) -> Bool = { _ in true }
+    /// Focus the app's frontmost window on the current Space through the window server.
+    var focusFrontWindow: ((NSRunningApplication) -> Void)?
     var onEvent: ((_ verdict: DecisionEvent.Verdict, _ reason: String, _ app: NSRunningApplication) -> Void)?
 
     private(set) var stats = Stats()
@@ -60,6 +62,8 @@ final class FocusGuard {
     private var backoffUntil: [String: TimeInterval] = [:]
     /// Ignore didActivate for our own anchor reclaim briefly.
     private var reclaimingUntil: TimeInterval = 0
+    /// When Kalmor last gave focus back to the anchor app.
+    private(set) var lastReclaimAt: TimeInterval = 0
     private var observers: [NSObjectProtocol] = []
 
     var statusText: String {
@@ -123,6 +127,13 @@ final class FocusGuard {
         }
         revertAnchor = anchorApp
         spaceRevertUntil = now() + timeout
+    }
+
+    /// The app that had focus before `jumpAt` (what `beginSpaceRevert` will put back), without changing anything.
+    func appBeforeJump(at jumpAt: TimeInterval) -> NSRunningApplication? {
+        let app = anchorHistory.first(where: { $0.replacedAt > jumpAt })?.app ?? anchorApp
+        guard let app, !app.isTerminated, app.processIdentifier != getpid() else { return nil }
+        return app
     }
 
     /// The switch back finished. On success, give focus back to the app the user was using before the jump.
@@ -314,7 +325,11 @@ final class FocusGuard {
 
     private func reclaimFocus(to anchor: NSRunningApplication) {
         reclaimingUntil = now() + 0.35
+        lastReclaimAt = now()
         anchor.activate(options: [.activateIgnoringOtherApps])
+        // macOS can ignore an activation request from a background app. Focusing the window the user was
+        // in, the way a click on it would, does not depend on that and gives the keyboard back to it.
+        focusFrontWindow?(anchor)
         guard AXIsProcessTrusted() else { return }
         // Off the main thread: a busy app (one still launching, a game compiling shaders) can take the
         // full accessibility timeout to answer, and a blocked main thread makes macOS switch off the

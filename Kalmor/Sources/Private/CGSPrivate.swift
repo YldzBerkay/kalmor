@@ -24,6 +24,10 @@ final class CGSPrivate {
     private typealias CopyMenuBarDisplayFn        = @convention(c) (CGSConnectionID) -> Unmanaged<CFString>?
     private typealias AXGetWindowFn               = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
 
+    private typealias GetProcessForPIDFn          = @convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus
+    private typealias SetFrontProcessFn           = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, CGWindowID, UInt32) -> CGError
+    private typealias PostEventRecordFn           = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, UnsafeMutablePointer<UInt8>) -> CGError
+
     /// Mask for CGSCopySpacesForWindows: include current, other and user spaces.
     private let allSpacesMask: Int32 = 0x7
 
@@ -53,6 +57,10 @@ final class CGSPrivate {
     private lazy var _setCurrentSpace = resolve(["CGSManagedDisplaySetCurrentSpace", "SLSManagedDisplaySetCurrentSpace"], as: SetCurrentSpaceFn.self)
     private lazy var _copyMenuBarDisplay = resolve(["CGSCopyActiveMenuBarDisplayIdentifier", "SLSCopyActiveMenuBarDisplayIdentifier"], as: CopyMenuBarDisplayFn.self)
     private lazy var _axGetWindow = resolve(["_AXUIElementGetWindow"], as: AXGetWindowFn.self)
+
+    private lazy var _getProcessForPID = resolve(["GetProcessForPID"], as: GetProcessForPIDFn.self)
+    private lazy var _setFrontProcess = resolve(["_SLPSSetFrontProcessWithOptions"], as: SetFrontProcessFn.self)
+    private lazy var _postEventRecord = resolve(["SLPSPostEventRecordTo"], as: PostEventRecordFn.self)
 
     private lazy var connection: CGSConnectionID? = _mainConnection.map { $0() }
 
@@ -103,6 +111,32 @@ final class CGSPrivate {
     func activeMenuBarDisplayIdentifier() -> String? {
         guard let cid = connection, let fn = _copyMenuBarDisplay else { return nil }
         return fn(cid)?.takeRetainedValue() as String?
+    }
+
+    /// Resolve the symbols used off the main thread up front (lazy resolution is not thread-safe).
+    func warmUp() {
+        _ = connection; _ = _copySpacesForWindows
+        _ = _getProcessForPID; _ = _setFrontProcess; _ = _postEventRecord
+    }
+
+    /// Bring one window of another app to the front and make it the key window, the way a click on it
+    /// would. When the window is on another Space, macOS goes to that Space in a single animation.
+    /// Talks only to the window server, so a busy app cannot stall it.
+    func focusWindow(_ windowID: CGWindowID, pid: pid_t) -> Bool {
+        guard let getPSN = _getProcessForPID, let setFront = _setFrontProcess, let post = _postEventRecord else { return false }
+        var psn = ProcessSerialNumber()
+        guard getPSN(pid, &psn) == noErr else { return false }
+        guard setFront(&psn, windowID, 0x200) == .success else { return false }   // 0x200 = user generated
+        var bytes = [UInt8](repeating: 0, count: 0xf8)
+        bytes[0x04] = 0xf8
+        bytes[0x3a] = 0x10
+        withUnsafeBytes(of: windowID) { for (i, b) in $0.enumerated() { bytes[0x3c + i] = b } }
+        for i in 0x20..<0x30 { bytes[i] = 0xff }
+        bytes[0x08] = 0x01
+        _ = post(&psn, &bytes)
+        bytes[0x08] = 0x02
+        _ = post(&psn, &bytes)
+        return true
     }
 
     /// CGWindowID behind an AX window element.

@@ -2,6 +2,7 @@ import AppKit
 import CoreGraphics
 
 enum SwitchMethod: String {
+    case focusWindow       // focuses the window the user was in — macOS goes straight to its Space, one animation
     case instantDockSwipe  // high-velocity synthetic trackpad DockSwipe — instant, zero animation, SIP-safe
     case desktopShortcut   // posts the user's "Switch to Desktop N" shortcut — direct, one animation
     case arrowShortcut     // posts ⌃← / ⌃→ |n| times — works for full-screen spaces too
@@ -44,7 +45,7 @@ final class SpaceSwitcher {
     private static let kCGSGesturePhaseBegan: Int64     = 1
     private static let kCGSGesturePhaseEnded: Int64     = 4
 
-    init(cgs: CGSPrivate = .shared) { self.cgs = cgs }
+    init(cgs: CGSPrivate = .shared) { self.cgs = cgs; cgs.warmUp() }
 
     var instantSwipeStatusText: String {
         let total = instantSwipeSuccesses + instantSwipeFailures
@@ -75,6 +76,37 @@ final class SpaceSwitcher {
         return ShortcutStatus(desktopShortcutsEnabled: hotKeys.enabledDesktopShortcutCount,
                               arrowsEnabled: hotKeys.moveLeft != nil && hotKeys.moveRight != nil,
                               desktopsNeeded: desktops)
+    }
+
+    /// Windows as the window server lists them, front to back. Never asks the apps themselves, so a busy
+    /// app cannot stall this. `withSpaces` adds which Spaces each of `pid`'s windows is on.
+    func windows(onScreenOnly: Bool, spacesFor pid: pid_t? = nil) -> [WindowCandidate] {
+        let opts: CGWindowListOption = onScreenOnly ? [.optionOnScreenOnly, .excludeDesktopElements] : [.optionAll, .excludeDesktopElements]
+        guard let list = CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]] else { return [] }
+        return list.compactMap { w in
+            guard let owner = w[kCGWindowOwnerPID as String] as? pid_t,
+                  let id = w[kCGWindowNumber as String] as? CGWindowID,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { return nil }
+            return WindowCandidate(id: id, pid: owner, layer: w[kCGWindowLayer as String] as? Int ?? 0,
+                                   width: Double(b["Width"] ?? 0), height: Double(b["Height"] ?? 0),
+                                   spaces: owner == pid ? cgs.spaces(forWindow: id) : [])
+        }
+    }
+
+    /// The window to focus so that macOS goes straight to `target` (see `WindowPicker.leading`).
+    func windowLeading(_ app: NSRunningApplication, to target: CGSSpaceID, from current: CGSSpaceID) -> CGWindowID? {
+        let pid = app.processIdentifier
+        return WindowPicker.leading(windows(onScreenOnly: false, spacesFor: pid), pid: pid, to: target, from: current)
+    }
+
+    /// The app's frontmost window on the Space being shown.
+    func frontWindow(of app: NSRunningApplication) -> CGWindowID? {
+        WindowPicker.front(windows(onScreenOnly: true), pid: app.processIdentifier)
+    }
+
+    func focusWindow(_ id: CGWindowID, pid: pid_t) -> Bool {
+        Log.switcher.info("focusing window \(id) of pid \(pid)")
+        return cgs.focusWindow(id, pid: pid)
     }
 
     /// Ordered list of methods that can reach `target` from `current`. Call `perform` with one of them.
@@ -121,6 +153,9 @@ final class SpaceSwitcher {
             guard let hk = left ? hotKeys.moveLeft : hotKeys.moveRight else { return false }
             Log.switcher.info("posting \(left ? "⌃←" : "⌃→", privacy: .public) (index \(current.indexOnDisplay) → \(target.indexOnDisplay)) \(hk.description, privacy: .public)")
             return postKey(hk)
+
+        case .focusWindow:
+            return false   // needs the window to focus; see `focusWindow(_:pid:)`
 
         case .cgsPrivate:
             Log.switcher.info("CGSManagedDisplaySetCurrentSpace(\(target.id)) on \(target.displayID, privacy: .public)")
