@@ -2,6 +2,14 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.19] — 2026-12-10
+
+### Fixed
+- **Apps started by scripts can't slip through anymore.** An app that a script, test runner or AI agent had just started (seen with Godot) could be let through and even protected as if you had chosen it: a swipe from a few seconds earlier, or any click you had just made, counted as your intent. Now only a click on that app's own window does. A click before an app launches only counts as opening it when it was in a Finder window, so files opened from Finder still come to the front.
+- **Kalmor no longer undoes its own switch-back.** While an app is launching, macOS can carry out Kalmor's switch-back several seconds late. Kalmor took that late arrival for an app's jump and sent you away again. It now recognises its own switch-back however late it lands, and gives a swallowed switch-back key time to take effect.
+- **Instant switch-back on macOS 27.** The instant swipe works again on macOS 27, so when an app does pull you away, you're back in about a tenth of a second instead of one to two seconds, even from several Spaces away.
+- **Fewer stalls.** Calls to other apps are capped at one second, and watching apps for new windows no longer happens on Kalmor's main thread.
+
 ## [1.0.18] — 2026-12-10
 
 ### Fixed
