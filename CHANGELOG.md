@@ -2,6 +2,17 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.16] — 2026-12-10
+
+### Added
+- **Faster way back when an app pulls you far away.** When an app drags you two or more Spaces from where you were, Kalmor now focuses the window you were in and macOS goes straight to its Space in one animation (about half a second in testing) instead of one Space per second. If that doesn't work within 0.8 seconds, it falls back to the keyboard shortcuts as before.
+
+### Fixed
+- **Focus goes back to the exact window you were in.** After blocking a focus steal, Kalmor asked macOS to activate your app, which macOS can ignore for a background app. It now also focuses your window directly.
+- **A jump right after a click in your browser is no longer let through.** If you clicked in a browser and an app opened a window within 3 seconds, Kalmor could mistake the jump for a link you opened. Kalmor putting your browser back in front no longer counts as a link.
+- **The keyboard backlight slider works while Auto is on.** With Auto on, macOS ignores the level it is given whenever the room is bright, so the slider did nothing. Moving the slider now turns Auto off, the card says when macOS is holding the light off, and the level updates while the card is open.
+- **HUDs stay readable with Reduce Transparency, Increase Contrast and in light mode.** The battery, USB, reminder, clipboard and volume/brightness HUDs draw a solid background with a clear edge when either setting is on, and the teal, amber and green text is darkened on light backgrounds, where teal was too faint to read.
+
 ## [1.0.15] — 2026-12-10
 
 ### Fixed

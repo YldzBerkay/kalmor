@@ -37,7 +37,7 @@ body:
     attributes:
       label: Kalmor version
       description: Customize › General › Updates shows it.
-      placeholder: "1.0.15"
+      placeholder: "1.0.16"
     validations:
       required: true
   - type: input
