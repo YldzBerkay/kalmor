@@ -2,6 +2,13 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.17] — 2026-12-10
+
+### Fixed
+- **A click no longer lets an app pull you away.** When Kalmor had just blocked an app from taking focus and macOS moved the Space anyway, a click you happened to make in your own window around then made Kalmor treat the jump as yours and leave you there (seen with Godot opening half a second after a click). Right after a blocked focus steal, only explicit navigation (a swipe, ⌘Tab, a Dock click) counts as yours.
+- **Typing focus after a blocked focus steal.** 1.0.16 gave focus back by focusing your window directly, and a text field could lose the cursor even though the screen stayed put. Kalmor gives focus back the way 1.0.15 did. The direct window focus is still used to return from two or more Spaces away.
+- **Files opened from Finder come to the front.** While an app was starting, Kalmor decided whether you had opened it with a stricter test than it used a moment later, and could pull the previous app back in front, leaving the new window behind it. A click just before the launch now counts as you opening it.
+
 ## [1.0.16] — 2026-12-10
 
 ### Added
