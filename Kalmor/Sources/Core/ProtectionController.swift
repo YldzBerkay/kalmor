@@ -64,15 +64,6 @@ final class ProtectionController: ObservableObject {
         }
         pull.start()
 
-        // Window-server queries stay off the main thread: while an app is launching they can take
-        // seconds, and a blocked main thread makes macOS switch off the input monitor.
-        focusGuard.focusFrontWindow = { [weak self] app in
-            guard let switcher = self?.switcher else { return }
-            Self.windowQueue.async {
-                guard let wid = switcher.frontWindow(of: app) else { return }
-                _ = switcher.focusWindow(wid, pid: app.processIdentifier)
-            }
-        }
         focusGuard.isFocusBlockingEnabled = { [weak self] in
             guard let self else { return false }
             return self.settings.protectionEnabled && self.settings.blockAutoFocus && !self.isPaused && !self.isSuppressed && now() >= self.settleUntil
@@ -243,19 +234,21 @@ final class ProtectionController: ObservableObject {
             focusGuard.syncAnchorToFrontmost()
             return log(.allowed, "notification/widget click \(inputDesc)", change, trigger)
         }
-        if input.timeSinceLeftClick(at: change.at) < 1.2 {
+        // Kalmor has just stopped an app from taking focus, and the Space moved anyway: that is the app's
+        // doing. A click or key the user happened to make in their own window around then (sending a
+        // message, placing the cursor) must not excuse it; only explicit navigation above does.
+        let justBlocked = now() - focusGuard.lastBlockAt < 2.5
+        if !justBlocked, input.timeSinceLeftClick(at: change.at) < 1.2 {
             focusGuard.syncAnchorToFrontmost()
             return log(.allowed, "link/button click \(inputDesc)", change, trigger)
         }
         let frontBundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        // Not right after Kalmor itself put a browser back in front (blocking a focus steal): that
-        // activation is ours, not a link the user opened.
-        if input.didOpenLinkGesture(within: 3.0, at: change.at), now() - focusGuard.lastReclaimAt > 1.5,
+        if !justBlocked, input.didOpenLinkGesture(within: 3.0, at: change.at),
            BrowserApps.isBrowser(trigger?.bundleID) || BrowserApps.isBrowser(frontBundle) {
             focusGuard.syncAnchorToFrontmost()
             return log(.allowed, "link opened in browser \(inputDesc)", change, trigger)
         }
-        if !settings.strictInput, any < settings.inputWindow {
+        if !justBlocked, !settings.strictInput, any < settings.inputWindow {
             focusGuard.syncAnchorToFrontmost()
             return log(.allowed, "recent user input (non-strict) \(inputDesc)", change, trigger)
         }

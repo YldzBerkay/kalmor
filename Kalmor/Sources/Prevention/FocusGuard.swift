@@ -34,8 +34,6 @@ final class FocusGuard {
     var didClickNotificationBanner: () -> Bool = { false }
     var didUserClickApp: (pid_t) -> Bool = { _ in false }
     var isProtected: (String?) -> Bool = { _ in true }
-    /// Focus the app's frontmost window on the current Space through the window server.
-    var focusFrontWindow: ((NSRunningApplication) -> Void)?
     var onEvent: ((_ verdict: DecisionEvent.Verdict, _ reason: String, _ app: NSRunningApplication) -> Void)?
 
     private(set) var stats = Stats()
@@ -62,8 +60,8 @@ final class FocusGuard {
     private var backoffUntil: [String: TimeInterval] = [:]
     /// Ignore didActivate for our own anchor reclaim briefly.
     private var reclaimingUntil: TimeInterval = 0
-    /// When Kalmor last gave focus back to the anchor app.
-    private(set) var lastReclaimAt: TimeInterval = 0
+    /// When Kalmor last blocked an app from taking focus (a focus steal or an auto-launched app).
+    private(set) var lastBlockAt: TimeInterval = 0
     private var observers: [NSObjectProtocol] = []
 
     var statusText: String {
@@ -161,14 +159,18 @@ final class FocusGuard {
 
         let ppid = Self.parentPID(of: pid)
         let launchedByLaunchd = (ppid == 1)
+        // A click just before a launchd-spawned launch counts too (a file opened from a Finder window, an
+        // Open-With menu, a notification): activation already accepts it, and without it Kalmor pulled
+        // focus back to the previous app while the new one was opening, leaving its window behind.
         let userIntent = isUserLaunchIntent() || isUserNavigation() || didUserClickApp(pid)
+            || (launchedByLaunchd && (isRecentLeftClick() || didClickNotificationBanner()))
 
         // If the user explicitly triggered a launch (Dock, Finder double-click, Spotlight/Raycast/Alfred, Menu Bar)
         // AND LaunchServices spawned it (ppid == 1), remember this PID as user-launched so it won't be blocked
         // even if it takes several seconds to finish booting and activate.
         if launchedByLaunchd && userIntent {
             userLaunchedPIDs.insert(pid)
-            Log.prevention.debug("FocusGuard marked \(app.localizedName ?? "?", privacy: .public) (pid \(pid), ppid 1) as user-launched")
+            Log.prevention.notice("FocusGuard marked \(app.localizedName ?? "?", privacy: .public) (pid \(pid), ppid 1) as user-launched")
             return
         }
         if userLaunchedPIDs.contains(pid) { return }
@@ -187,9 +189,13 @@ final class FocusGuard {
         // Hide the newly auto-launched app before it can pull the Space or steal focus.
         let hid = app.hide()
         reclaimFocus(to: anchor)
+        lastBlockAt = now()
         // An app that is still launching often ignores hide() and then opens its first window on another
         // Space, which slides you there (seen with Word and Pages). Keep re-hiding it for its first seconds.
         if !hid { scheduleHideRetries(for: app) }
+        if phase != "didLaunch" && !hid {
+            Log.prevention.notice("FocusGuard kept \(anchor.localizedName ?? "?", privacy: .public) in front while \(name, privacy: .public) launches (\(phase, privacy: .public), \(origin, privacy: .public))")
+        }
         if phase == "didLaunch" || hid {
             stats.hiddenLaunches += 1
             Log.prevention.notice("FocusGuard hid auto-launched \(name, privacy: .public) (\(phase, privacy: .public), \(origin, privacy: .public), hid=\(hid, privacy: .public)) → kept \(anchor.localizedName ?? "?", privacy: .public)")
@@ -276,6 +282,7 @@ final class FocusGuard {
         }
 
         noteBlock(for: key, at: t)
+        lastBlockAt = t
 
         // If this app just auto-launched (e.g. godot / script / popup), hide it to prevent Space slide.
         if wasJustLaunched && isHideAutoLaunchedEnabled() {
@@ -325,11 +332,7 @@ final class FocusGuard {
 
     private func reclaimFocus(to anchor: NSRunningApplication) {
         reclaimingUntil = now() + 0.35
-        lastReclaimAt = now()
         anchor.activate(options: [.activateIgnoringOtherApps])
-        // macOS can ignore an activation request from a background app. Focusing the window the user was
-        // in, the way a click on it would, does not depend on that and gives the keyboard back to it.
-        focusFrontWindow?(anchor)
         guard AXIsProcessTrusted() else { return }
         // Off the main thread: a busy app (one still launching, a game compiling shaders) can take the
         // full accessibility timeout to answer, and a blocked main thread makes macOS switch off the

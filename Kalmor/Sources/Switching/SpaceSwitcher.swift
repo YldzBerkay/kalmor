@@ -99,11 +99,6 @@ final class SpaceSwitcher {
         return WindowPicker.leading(windows(onScreenOnly: false, spacesFor: pid), pid: pid, to: target, from: current)
     }
 
-    /// The app's frontmost window on the Space being shown.
-    func frontWindow(of app: NSRunningApplication) -> CGWindowID? {
-        WindowPicker.front(windows(onScreenOnly: true), pid: app.processIdentifier)
-    }
-
     func focusWindow(_ id: CGWindowID, pid: pid_t) -> Bool {
         Log.switcher.info("focusing window \(id) of pid \(pid)")
         return cgs.focusWindow(id, pid: pid)
