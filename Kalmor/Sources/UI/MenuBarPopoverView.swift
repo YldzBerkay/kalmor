@@ -676,9 +676,18 @@ struct MenuBarPopoverView: View {
                 ),
                 trailingText: "%\(Int((keyboardLight.brightness * 100).rounded()))"
             )
+            if keyboardLight.heldOffByAmbientLight {
+                Text(L10n.t("Ortam aydınlık: Otomatik açıkken macOS ışığı kapalı tutar. Kaydırıcıyı oynatınca Otomatik kapanır.",
+                            en: "The room is bright: with Auto on, macOS keeps the light off. Moving the slider turns Auto off."))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(12)
         .controlCenterCard()
+        // The brightness keys, Control Center and ambient light change it behind our back.
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in keyboardLight.refresh() }
     }
 
     private func clickableBrightnessRow(icon: String, color: Color, title: String, action: ShortcutActionID, delta: Double) -> some View {

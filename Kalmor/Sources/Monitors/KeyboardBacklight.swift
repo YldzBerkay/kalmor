@@ -13,6 +13,8 @@ final class KeyboardBacklight: ObservableObject {
     /// macOS adjusts the backlight to ambient light.
     @Published private(set) var autoBrightness = false
     @Published private(set) var isAvailable = false
+    /// Auto-brightness is on and macOS is keeping the keys dark because the room is bright.
+    @Published private(set) var heldOffByAmbientLight = false
 
     private typealias GetFloat = @convention(c) (AnyObject, Selector, UInt64) -> Float
     private typealias GetBool = @convention(c) (AnyObject, Selector, UInt64) -> Bool
@@ -79,11 +81,18 @@ final class KeyboardBacklight: ObservableObject {
             let a = getAuto(client, selGetAuto, keyboardID)
             if a != autoBrightness { autoBrightness = a }
         }
+        let held = autoBrightness && brightness < 0.005
+        if held != heldOffByAmbientLight { heldOffByAmbientLight = held }
     }
 
     func setBrightness(_ value: Double) {
         guard let client, let setBrightnessFn else { return }
         let v = min(max(value, 0), 1)
+        // With auto-brightness on, macOS ignores the level it is given whenever the room is bright and
+        // keeps the keys dark. A level the user picks by hand must win, so auto goes off first.
+        if autoBrightness, let setAuto, setAuto(client, selSetAuto, false, keyboardID) {
+            autoBrightness = false
+        }
         brightness = v
         if !setBrightnessFn(client, selSet, Float(v), keyboardID) {
             Log.monitors.error("keyboard backlight: setting brightness failed")
