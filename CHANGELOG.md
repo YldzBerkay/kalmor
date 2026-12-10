@@ -2,6 +2,11 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.18] — 2026-12-10
+
+### Fixed
+- **A busy app can no longer switch off Kalmor's input monitor.** The monitor shared Kalmor's main thread, so when an app that was still launching was slow to answer (seen with Godot), macOS switched the monitor off for not responding. For the next few seconds Kalmor couldn't tell your switches from an app's and let every jump through, leaving you on the wrong Space. The monitor now runs on its own thread and keeps answering whatever else Kalmor is waiting on. In testing with an app that hung for 8 seconds and with Godot launching, it was never switched off and every automatic jump was undone.
+
 ## [1.0.17] — 2026-12-10
 
 ### Fixed
