@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var appList: WindowPresenter?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Bound all AX IPC calls process-wide to 1.0 s instead of Apple's 6 s default.
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.0)
         Log.app.info("Kalmor \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?", privacy: .public) on macOS \(ProcessInfo.processInfo.operatingSystemVersionString, privacy: .public)")
         Permissions.logStatus()
 

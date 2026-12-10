@@ -116,6 +116,7 @@ final class CGSPrivate {
     /// Resolve the symbols used off the main thread up front (lazy resolution is not thread-safe).
     func warmUp() {
         _ = connection; _ = _copySpacesForWindows
+        _ = _axGetWindow; _ = _moveWindowsToManagedSpace
         _ = _getProcessForPID; _ = _setFrontProcess; _ = _postEventRecord
     }
 

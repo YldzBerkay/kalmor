@@ -32,7 +32,8 @@ final class AppActivationTracker {
     }
 
     /// Most recent activation within [t - before, t + after]; falls back to the frontmost app.
-    func trigger(around t: TimeInterval, before: TimeInterval = 0.6, after: TimeInterval = 0.4) -> ActivationRecord? {
+    /// WindowServer can take 0.6–0.9 s between SETFRONT and current space changed, so look back 1.5 s.
+    func trigger(around t: TimeInterval, before: TimeInterval = 1.5, after: TimeInterval = 0.4) -> ActivationRecord? {
         if let rec = recent.last(where: { $0.time >= t - before && $0.time <= t + after }) { return rec }
         guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
         return ActivationRecord(bundleID: app.bundleIdentifier, name: app.localizedName ?? "?",

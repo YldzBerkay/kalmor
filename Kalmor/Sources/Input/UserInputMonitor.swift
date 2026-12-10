@@ -68,6 +68,9 @@ final class UserInputMonitor {
     private let shared = SharedTapState()
     private var lastLauncherHotkey: TimeInterval = -.infinity
     private var lastFinderClickTime: TimeInterval = -.infinity
+    /// Last left click that landed on a Finder window (a file about to be opened, an Open With menu).
+    private var lastFinderWindowClickTime: TimeInterval = -.infinity
+    func timeSinceFinderWindowClick(at t: TimeInterval = now()) -> TimeInterval { t - lastFinderWindowClickTime }
     private var lastGestureLog: TimeInterval = 0
     private let windowLookupQueue = DispatchQueue(label: "dev.kalmor.windowLookup", qos: .userInteractive)
 
@@ -83,6 +86,16 @@ final class UserInputMonitor {
     private var lastSwipePhaseLogged: Int64 = -1
     private var swipeSawBegan = false
     private var swipePhasesTrusted = false
+    /// Synthetic DockSwipe events posted by SpaceSwitcher that will re-enter our tap (macOS 27 strips userData).
+    private var expectedSyntheticDockSwipes = 0
+    private var syntheticDockSwipeExpires: TimeInterval = -.infinity
+
+    /// Tell the monitor that Kalmor is about to post `count` synthetic DockSwipe events (macOS 27).
+    /// Posted `.cgSessionEventTap` events re-enter our tap within milliseconds, so keep a tight 200 ms window.
+    func expectSyntheticDockSwipes(_ count: Int) {
+        expectedSyntheticDockSwipes += count
+        syntheticDockSwipeExpires = now() + 0.20
+    }
 
     /// A Space swipe is under way, or one has finished and its Space change hasn't arrived yet.
     func hasPendingSwipe(at t: TimeInterval = now()) -> Bool { swipes.hasPending(at: t) }
@@ -178,17 +191,12 @@ final class UserInputMonitor {
     }
 
     /// Returns true if the user recently clicked directly on a normal window owned by `pid`
-    /// (ignoring transparent/pass-through overlays above layer 0) or clicked the menu bar.
+    /// (resolved asynchronously on `windowLookupQueue`, never blocking the main thread) or clicked the menu bar.
     func didUserClickWindow(of pid: pid_t, within window: TimeInterval = 0.8, at t: TimeInterval = now()) -> Bool {
         guard t - lastClickTime < window else { return false }
         if lastClickPID == pid { return true }
         guard let loc = lastClickLocation else { return false }
-        if Self.isMenuBarPoint(loc) { return true }
-        if Self.normalWindowBelongs(to: pid, at: loc) {
-            lastClickPID = pid
-            return true
-        }
-        return false
+        return Self.isMenuBarPoint(loc)
     }
 
     /// Returns false when the tap cannot be created (missing Input Monitoring / Accessibility).
@@ -265,6 +273,10 @@ final class UserInputMonitor {
         if event.getIntegerValueField(.eventSourceUserData) == Self.syntheticMarker {
             // Kalmor's own keys (a switch-back, a paste) move the system's input counters too. They are not
             // user input, but hearing them proves the tap works, so the deaf check must count them.
+            if expectedSyntheticDockSwipes > 0, Self.gestureTypes.contains(type.rawValue),
+               let field = Self.gestureHIDTypeField, event.getIntegerValueField(field) == Self.hidDockSwipe {
+                expectedSyntheticDockSwipes -= 1
+            }
             lastSyntheticHeard = t
             return
         }
@@ -278,7 +290,7 @@ final class UserInputMonitor {
             lastClickTime = t
             if type == .leftMouseDown {
                 lastLeftClickTime = t
-                if Self.isNotificationBannerPoint(point) || (Self.isRightSidebarPoint(point) && (t - (lastNavigation?.time ?? -.infinity) < 12.0)) {
+                if Self.isNotificationBannerPoint(point) {
                     lastNotificationZoneClickTime = t
                 }
             }
@@ -296,7 +308,12 @@ final class UserInputMonitor {
                     guard let self else { return }
                     if let normalInfo, self.lastClickTime == t {
                         self.lastClickPID = normalInfo.pid
+                        if sysOwner == nil, self.lastNotificationZoneClickTime == t {
+                            // The click landed on a normal app window (e.g. top-right of Chrome), not a banner.
+                            self.lastNotificationZoneClickTime = -.infinity
+                        }
                         if normalInfo.owner == "Finder" {
+                            self.lastFinderWindowClickTime = t
                             if t - self.lastFinderClickTime < 0.55 {
                                 self.record(.finderOpen, t, "Finder double-click")
                                 self.lastFinderClickTime = -.infinity
@@ -306,6 +323,9 @@ final class UserInputMonitor {
                         }
                     }
                     if let sysOwner {
+                        if sysOwner.contains("Notification") {
+                            self.lastNotificationZoneClickTime = t
+                        }
                         self.record(.systemUIClick, t, sysOwner)
                     }
                 }
@@ -358,23 +378,35 @@ final class UserInputMonitor {
         guard let field = Self.gestureHIDTypeField else { return }
         let hid = event.getIntegerValueField(field)
         if hid == Self.hidDockSwipe {
+            // Drop Kalmor's own synthetic DockSwipe events on macOS 27 (they re-enter with sourcePid == 0
+            // and without userData, within milliseconds of posting).
+            if expectedSyntheticDockSwipes > 0 {
+                if t <= syntheticDockSwipeExpires {
+                    if event.getIntegerValueField(.eventSourceUnixProcessID) == 0 {
+                        expectedSyntheticDockSwipes -= 1
+                        lastSyntheticHeard = t
+                        return
+                    }
+                } else {
+                    expectedSyntheticDockSwipes = 0
+                }
+            }
             let raw = Self.gesturePhaseField.map { event.getIntegerValueField($0) } ?? 0
             // The phase field is undocumented and has moved between macOS versions. Use it only once this
             // run has shown a sane "began, then changed" sequence; until then the tracker infers the end
             // of a swipe from the events stopping.
             if raw == SwipeTracker.Phase.began { swipeSawBegan = true }
             else if raw == SwipeTracker.Phase.changed, swipeSawBegan { swipePhasesTrusted = true }
-            var phase: Int64 = swipePhasesTrusted && [1, 2, 4, 8].contains(raw) ? raw : 0
-            // "Cancelled" is counted as an ordinary end for now: whether macOS reports it only for swipes
-            // that really snap back is not confirmed, and wrongly dropping a real swipe would fight the user.
-            if phase == SwipeTracker.Phase.cancelled { phase = SwipeTracker.Phase.ended }
+            let phase: Int64 = swipePhasesTrusted && [1, 2, 4, 8].contains(raw) ? raw : 0
             swipes.event(phase: phase, at: t)
             if raw != SwipeTracker.Phase.changed, raw != lastSwipePhaseLogged || t - lastGestureLog > 2 {
                 lastSwipePhaseLogged = raw; lastGestureLog = t
                 let progress = Self.gestureProgressField.map { event.getDoubleValueField($0) } ?? 0
                 Log.input.debug("dock swipe phase=\(raw) trusted=\(self.swipePhasesTrusted) progress=\(progress, format: .fixed(precision: 3))")
             }
-            record(.trackpadSwipe, t, "dock swipe", log: false)
+            if phase != SwipeTracker.Phase.cancelled {
+                record(.trackpadSwipe, t, "dock swipe", log: false)
+            }
         } else if t - lastGestureLog > 2 {
             lastGestureLog = t // rate-limited calibration log
             Log.input.debug("gesture event type=\(type.rawValue) hidType=\(hid) (not a Space swipe)")

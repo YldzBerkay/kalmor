@@ -24,8 +24,10 @@ final class WindowPullManager {
     private(set) var lastPull: (pid: pid_t, time: TimeInterval)?
 
     private var observers: [pid_t: AXObserver] = [:]
+    private var pendingPIDs: Set<pid_t> = []
     private var wsObservers: [NSObjectProtocol] = []
     private let cgs = CGSPrivate.shared
+    private let axQueue = DispatchQueue(label: "dev.kalmor.windowpull.ax", qos: .utility)
 
     var statusText: String {
         if autoDisabled { return "Pull new windows: unsupported on this macOS (0/\(stats.attempts) worked)" }
@@ -53,28 +55,42 @@ final class WindowPullManager {
 
     private func observe(_ app: NSRunningApplication, isRetry: Bool = false) {
         let pid = app.processIdentifier
-        guard app.activationPolicy == .regular, pid != getpid(), observers[pid] == nil else { return }
-        var observer: AXObserver?
-        guard AXObserverCreate(pid, axWindowCreatedCallback, &observer) == .success, let observer else { return }
-        let appElement = AXUIElementCreateApplication(pid)
-        // An app that is still launching may not answer; never hold the main thread for it.
-        AXUIElementSetMessagingTimeout(appElement, 0.25)
+        guard app.activationPolicy == .regular, pid != getpid(),
+              observers[pid] == nil, !pendingPIDs.contains(pid) else { return }
+        pendingPIDs.insert(pid)
+        let appName = app.localizedName ?? "?"
         let refcon = Unmanaged.passUnretained(self).toOpaque()
-        let err = AXObserverAddNotification(observer, appElement, kAXWindowCreatedNotification as CFString, refcon)
-        guard err == .success else {
-            if err == .cannotComplete, !isRetry {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self, weak app] in
-                    if let self, let app, !app.isTerminated { self.observe(app, isRetry: true) }
-                }
+        // AXObserverAddNotification is a synchronous IPC to the target app; never run it on main.
+        axQueue.async { [weak self, weak app] in
+            var observer: AXObserver?
+            guard AXObserverCreate(pid, axWindowCreatedCallback, &observer) == .success, let observer else {
+                DispatchQueue.main.async { self?.pendingPIDs.remove(pid) }
+                return
             }
-            Log.prevention.debug("cannot observe \(app.localizedName ?? "?", privacy: .public): AXError \(err.rawValue)")
-            return
+            let appElement = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(appElement, 0.25)
+            let err = AXObserverAddNotification(observer, appElement, kAXWindowCreatedNotification as CFString, refcon)
+            DispatchQueue.main.async { [weak self, weak app] in
+                guard let self else { return }
+                self.pendingPIDs.remove(pid)
+                guard err == .success else {
+                    if err == .cannotComplete, !isRetry, let app, !app.isTerminated {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self, weak app] in
+                            if let self, let app, !app.isTerminated { self.observe(app, isRetry: true) }
+                        }
+                    }
+                    Log.prevention.debug("cannot observe \(appName, privacy: .public): AXError \(err.rawValue)")
+                    return
+                }
+                guard self.observers[pid] == nil, app?.isTerminated != true else { return }
+                CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
+                self.observers[pid] = observer
+            }
         }
-        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
-        observers[pid] = observer
     }
 
     private func unobserve(_ pid: pid_t) {
+        pendingPIDs.remove(pid)
         guard let obs = observers.removeValue(forKey: pid) else { return }
         CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
     }
@@ -85,37 +101,46 @@ final class WindowPullManager {
         AXUIElementGetPid(element, &pid)
         let app = NSRunningApplication(processIdentifier: pid)
         guard isProtected(app?.bundleIdentifier), !userIsNavigating() else { return }
-
-        // Only real document windows — skip sheets, dialogs, popovers, tooltips.
-        var subrole: CFTypeRef?
-        AXUIElementSetMessagingTimeout(element, 0.25)
-        AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subrole)
-        guard (subrole as? String) == (kAXStandardWindowSubrole as String) else { return }
-
-        guard let wid = cgs.windowID(of: element), let snap = currentSnapshot() else { return }
-        let windowSpaces = cgs.spaces(forWindow: wid)
-        // Destination: the current Space of the focused display.
-        guard let target = snap.activeSpaceID ?? snap.displays.first?.currentSpaceID,
+        guard let snap = currentSnapshot(),
+              let target = snap.activeSpaceID ?? snap.displays.first?.currentSpaceID,
               let targetInfo = snap.space(target), targetInfo.kind == .desktop else { return }
-        guard !windowSpaces.isEmpty, !windowSpaces.contains(target) else { return } // already here
-
         let name = app?.localizedName ?? "pid \(pid)"
-        Log.prevention.info("new window \(wid) of \(name, privacy: .public) on \(windowSpaces, privacy: .public); pulling to \(target)")
-        stats.attempts += 1
-        cgs.moveWindows([wid], toSpace: target)
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+        // Query AX subrole and CGS window spaces off the main thread so a busy app never stalls main.
+        axQueue.async { [weak self] in
             guard let self else { return }
-            if self.cgs.spaces(forWindow: wid).contains(target) {
-                self.stats.successes += 1
-                self.lastPull = (pid, now())
-                Log.prevention.info("pull OK for window \(wid)")
-            } else {
-                self.stats.failures += 1
-                Log.prevention.info("pull IGNORED by WindowServer for window \(wid)")
-                if self.stats.successes == 0 && self.stats.failures >= 3 {
-                    self.autoDisabled = true
-                    Log.prevention.notice("disabling window pull: never succeeded on this macOS; relying on switch-back")
+            var subrole: CFTypeRef?
+            AXUIElementSetMessagingTimeout(element, 0.25)
+            AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subrole)
+            guard (subrole as? String) == (kAXStandardWindowSubrole as String) else { return }
+
+            guard let wid = self.cgs.windowID(of: element) else { return }
+            let windowSpaces = self.cgs.spaces(forWindow: wid)
+            guard !windowSpaces.isEmpty, !windowSpaces.contains(target) else { return } // already here
+
+            Log.prevention.info("new window \(wid) of \(name, privacy: .public) on \(windowSpaces, privacy: .public); pulling to \(target)")
+            self.cgs.moveWindows([wid], toSpace: target)
+
+            DispatchQueue.main.async { [weak self] in
+                self?.stats.attempts += 1
+            }
+            self.axQueue.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                guard let self else { return }
+                let moved = self.cgs.spaces(forWindow: wid).contains(target)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    if moved {
+                        self.stats.successes += 1
+                        self.lastPull = (pid, now())
+                        Log.prevention.info("pull OK for window \(wid)")
+                    } else {
+                        self.stats.failures += 1
+                        Log.prevention.info("pull IGNORED by WindowServer for window \(wid)")
+                        if self.stats.successes == 0 && self.stats.failures >= 3 {
+                            self.autoDisabled = true
+                            Log.prevention.notice("disabling window pull: never succeeded on this macOS; relying on switch-back")
+                        }
+                    }
                 }
             }
         }

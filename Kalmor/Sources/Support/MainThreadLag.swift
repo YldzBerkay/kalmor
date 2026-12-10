@@ -22,11 +22,16 @@ final class MainThreadLag {
             DispatchQueue.main.async {
                 let lag = now() - sent
                 if lag > 0.15 { MainThreadLag.shared.lastLag = (now(), lag) }
+                if lag > 1.0, now() - MainThreadLag.shared.lastLogged > 2 {
+                    MainThreadLag.shared.lastLogged = now()
+                    Log.input.notice("main thread was busy for \(lag.ms, privacy: .public)")
+                }
             }
         }
     }
 
     private var started = false
+    private var lastLogged: TimeInterval = -.infinity
     /// Main thread only; safe to call more than once.
     func start() {
         guard !started else { return }

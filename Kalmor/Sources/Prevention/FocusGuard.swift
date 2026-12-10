@@ -26,6 +26,10 @@ final class FocusGuard {
     var isLogOnly: () -> Bool = { false }
     var isInputMonitorRunning: () -> Bool = { true }
     var isUserNavigation: () -> Bool = { false }
+    /// A trackpad Space swipe is under way or still waiting for its Space change.
+    var hasPendingSwipe: () -> Bool = { false }
+    /// A left click landed on a Finder window in the last couple of seconds.
+    var didClickFinderWindow: () -> Bool = { false }
     var isUserLaunchIntent: () -> Bool = { false }
     var isRecentGlobalHotkey: () -> Bool = { false }
     var isRecentLeftClick: () -> Bool = { false }
@@ -35,6 +39,9 @@ final class FocusGuard {
     var didUserClickApp: (pid_t) -> Bool = { _ in false }
     var isProtected: (String?) -> Bool = { _ in true }
     var onEvent: ((_ verdict: DecisionEvent.Verdict, _ reason: String, _ app: NSRunningApplication) -> Void)?
+    /// Called when the user intentionally activates an app (⌘Tab, Dock click, launcher, link, notification).
+    /// Used when `com.apple.dock workspaces-auto-swoosh` is disabled so Kalmor can follow deliberate switches.
+    var onIntentionalActivation: ((NSRunningApplication) -> Void)?
 
     private(set) var stats = Stats()
     /// The last intentionally focused regular app.
@@ -118,12 +125,22 @@ final class FocusGuard {
     /// Kalmor is about to switch back to the Space the user was on. The app that jumped in may already be
     /// the anchor; put back the app that had focus before `jumpAt`, and stand aside while the switch runs so
     /// apps on the Spaces it passes (and on the target) are not treated as focus steals.
-    func beginSpaceRevert(jumpAt: TimeInterval, timeout: TimeInterval) {
-        if let entry = anchorHistory.first(where: { $0.replacedAt > jumpAt }),
+    func beginSpaceRevert(jumpAt: TimeInterval, excludingPID requestedExclusion: pid_t? = nil, timeout: TimeInterval) {
+        // Only an app that something other than the user started a moment ago (a script, a test runner)
+        // is never the one to give focus back to. The app reported as the trigger is often the user's own
+        // app (Kalmor itself just put it back in front), and excluding that sent focus to an unrelated app.
+        let excludingPID = requestedExclusion.flatMap { pid -> pid_t? in
+            let recentlyLaunched = recentLaunches[pid].map { now() - $0 < 30 } ?? false
+            return recentlyLaunched && Self.parentPID(of: pid) != 1 ? pid : nil
+        }
+        if let entry = anchorHistory.first(where: { $0.replacedAt > jumpAt && $0.app?.processIdentifier != excludingPID }),
            let before = entry.app, !before.isTerminated {
             anchorApp = before
+        } else if let excludingPID, anchorApp?.processIdentifier == excludingPID,
+                  let prev = anchorHistory.last(where: { $0.app != nil && $0.app?.isTerminated == false && $0.app?.processIdentifier != excludingPID })?.app {
+            anchorApp = prev
         }
-        revertAnchor = anchorApp
+        revertAnchor = (anchorApp?.processIdentifier == excludingPID) ? nil : anchorApp
         spaceRevertUntil = now() + timeout
     }
 
@@ -159,11 +176,11 @@ final class FocusGuard {
 
         let ppid = Self.parentPID(of: pid)
         let launchedByLaunchd = (ppid == 1)
-        // A click just before a launchd-spawned launch counts too (a file opened from a Finder window, an
-        // Open-With menu, a notification): activation already accepts it, and without it Kalmor pulled
-        // focus back to the previous app while the new one was opening, leaving its window behind.
+        // A click in a Finder window just before a launchd-spawned launch counts too (a file opened from
+        // it, an Open With menu), as does a notification click. A click anywhere else does not: the user
+        // clicks in their own app all the time, and that must not wave through whatever launches next.
         let userIntent = isUserLaunchIntent() || isUserNavigation() || didUserClickApp(pid)
-            || (launchedByLaunchd && (isRecentLeftClick() || didClickNotificationBanner()))
+            || (launchedByLaunchd && (didClickFinderWindow() || didClickNotificationBanner()))
 
         // If the user explicitly triggered a launch (Dock, Finder double-click, Spotlight/Raycast/Alfred, Menu Bar)
         // AND LaunchServices spawned it (ppid == 1), remember this PID as user-launched so it won't be blocked
@@ -220,11 +237,19 @@ final class FocusGuard {
         }
 
         // Intentional activation checks: if any passes, this app becomes the new anchor.
-        if !isFocusBlockingEnabled() || !isInputMonitorRunning() {
+        let focusEnabled = isFocusBlockingEnabled()
+        let tapHealthy = isInputMonitorRunning()
+        if !focusEnabled || !tapHealthy {
+            if anchorApp?.processIdentifier != pid {
+                Log.prevention.info("FocusGuard allowed \(app.localizedName ?? "?", privacy: .public) (reason=\(!focusEnabled ? "disabled" : "tapUnhealthy", privacy: .public))")
+            }
             anchorApp = app
             return
         }
         if !isProtected(app.bundleIdentifier) {
+            if anchorApp?.processIdentifier != pid {
+                Log.prevention.info("FocusGuard allowed \(app.localizedName ?? "?", privacy: .public) (reason=unprotected)")
+            }
             anchorApp = app
             return
         }
@@ -234,6 +259,7 @@ final class FocusGuard {
             // once it has activated.
             userLaunchedPIDs.remove(pid)
             anchorApp = app
+            onIntentionalActivation?(app)
             return
         }
         // Check if this activation came from a user action:
@@ -248,13 +274,39 @@ final class FocusGuard {
         // in another app (chat, terminal, editor). Browsers can take 1-3 s to activate, longer than a plain click.
         let userOpenedLink = BrowserApps.isBrowser(app.bundleIdentifier) && didOpenLinkGesture()
             && (!wasJustLaunched || ppid == 1)
-        let userTriggeredSwitch = userOpenedLink
-            || isUserNavigation()
-            || didClickNotificationBanner()
-            || didUserClickApp(pid)
-            || (!wasJustLaunched && (isRecentLeftClick() || isRecentGlobalHotkey()))
+        // An app that something other than the user just started (a script, a test runner, an AI agent)
+        // cannot be coming forward because of a swipe or a Space shortcut: those go to a Space, not to
+        // an app that did not exist a moment ago. Only a click on its own window counts.
+        let startedByScript = wasJustLaunched && ppid != 1
+        let userTriggeredSwitch: Bool
+        if startedByScript {
+            userTriggeredSwitch = didUserClickApp(pid)
+        } else {
+            userTriggeredSwitch = userOpenedLink
+                || isUserNavigation()
+                // A swipe whose Space change is still on its way brings forward an app that was already
+                // running on that Space; it says nothing about an app that has just launched.
+                || (!wasJustLaunched && hasPendingSwipe())
+                || didClickNotificationBanner()
+                || didUserClickApp(pid)
+                || (!wasJustLaunched && (isRecentLeftClick() || isRecentGlobalHotkey()))
+        }
         if userTriggeredLaunch || userTriggeredSwitch {
+            if anchorApp?.processIdentifier != pid {
+                let why = userTriggeredLaunch ? "userLaunch"
+                    : userOpenedLink ? "link"
+                    : isUserNavigation() ? "nav"
+                    : (!wasJustLaunched && hasPendingSwipe()) ? "pendingSwipe"
+                    : didClickNotificationBanner() ? "notifBanner"
+                    : didUserClickApp(pid) ? "clickedApp"
+                    : isRecentLeftClick() ? "recentClick"
+                    : "globalHotkey"
+                Log.prevention.info("FocusGuard allowed \(app.localizedName ?? "?", privacy: .public) (reason=\(why, privacy: .public))")
+            }
             anchorApp = app
+            if !hasPendingSwipe() {
+                onIntentionalActivation?(app)
+            }
             return
         }
         guard let anchor = anchorApp, !anchor.isTerminated else {
