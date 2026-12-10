@@ -376,7 +376,7 @@ private struct ReminderHUDView: View {
             HStack(spacing: 8) {
                 Image(systemName: rule.kind.icon)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(UIStyle.accent)
+                    .foregroundStyle(ReadableTint(UIStyle.accent))
                     .frame(width: 24, height: 24)
                     .background(UIStyle.accent.opacity(0.16), in: Circle())
                 VStack(alignment: .leading, spacing: 1) {

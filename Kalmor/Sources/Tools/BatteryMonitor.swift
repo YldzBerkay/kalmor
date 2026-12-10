@@ -336,14 +336,14 @@ private struct PowerPeekHUDView: View {
             HStack(spacing: 8) {
                 Image(systemName: snapshot.isPluggedIn ? "bolt.circle.fill" : "battery.75percent")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(ReadableTint(accentColor))
                 Text(titleText)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                 Spacer()
                 Text("%\(snapshot.percentage)")
                     .font(.system(size: 12, weight: .bold).monospacedDigit())
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(ReadableTint(accentColor))
             }
 
             HStack(spacing: 6) {

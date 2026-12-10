@@ -306,7 +306,7 @@ private struct USBPeekHUDView: View {
             HStack(spacing: 8) {
                 Image(systemName: device.isSlowCable ? "exclamationmark.triangle.fill" : "bolt.horizontal.circle.fill")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(ReadableTint(accentColor))
                 Text(device.name)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
@@ -325,7 +325,7 @@ private struct USBPeekHUDView: View {
             HStack(spacing: 6) {
                 Text(device.speedLabel)
                     .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(ReadableTint(accentColor))
                 if !device.copy10GBEstimate.isEmpty {
                     Text("· \(device.copy10GBEstimate)")
                         .font(.system(size: 11.5))

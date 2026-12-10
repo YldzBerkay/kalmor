@@ -116,13 +116,29 @@ extension View {
 
 struct FloatingGlassPanelModifier: ViewModifier {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     let cornerRadius: CGFloat
 
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: cornerRadius, style: .continuous) }
+
     func body(content: Content) -> some View {
+        // Reduce Transparency / Increase Contrast: a solid surface with a clear edge, so text and the
+        // accent colour never sit on whatever happens to be behind the HUD.
+        if reduceTransparency || contrast == .increased {
+            content
+                .background(Color(nsColor: .windowBackgroundColor), in: shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.55 : 0.22),
+                                            lineWidth: contrast == .increased ? 1.5 : 0.75))
+        } else {
+            glass(content)
+        }
+    }
+
+    @ViewBuilder private func glass(_ content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            content
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            content.glassEffect(.regular, in: shape)
         } else {
             fallback(content)
         }
@@ -133,11 +149,29 @@ struct FloatingGlassPanelModifier: ViewModifier {
 
     private func fallback(_ content: Content) -> some View {
         content
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(scheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.10), lineWidth: 0.75)
-            )
+            .background(.regularMaterial, in: shape)
+            .overlay(shape.stroke(scheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.10), lineWidth: 0.75))
+    }
+}
+
+/// A tint (teal accent, amber, green) for text and symbols on a HUD. The brand colours are tuned for dark
+/// surfaces; on a light one, or with Increase Contrast on, they are darkened or lightened until readable.
+struct ReadableTint: ShapeStyle {
+    let color: Color
+    init(_ color: Color) { self.color = color }
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        ReadableTint.adjust(color, dark: environment.colorScheme == .dark,
+                            highContrast: environment.colorSchemeContrast == .increased)
+    }
+
+    static func adjust(_ color: Color, dark: Bool, highContrast: Bool) -> Color {
+        guard let c = NSColor(color).usingColorSpace(.sRGB) else { return color }
+        // dark: mix toward white only when more contrast is asked for; light: mix toward black.
+        let mix: CGFloat = dark ? (highContrast ? 0.40 : 0) : (highContrast ? 0.58 : 0.42)
+        let toward: CGFloat = dark ? 1 : 0
+        func m(_ v: CGFloat) -> Double { Double(v + (toward - v) * mix) }
+        return Color(.sRGB, red: m(c.redComponent), green: m(c.greenComponent), blue: m(c.blueComponent), opacity: Double(c.alphaComponent))
     }
 }
 

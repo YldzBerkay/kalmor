@@ -131,14 +131,19 @@ final class SnapPreviewOverlay {
 }
 
 private struct SnapOverlayView: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(UIStyle.accent.opacity(0.18))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(UIStyle.accent.opacity(0.75), lineWidth: 2)
-            )
-            .background(.ultraThinMaterial.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let strong = contrast == .increased
+        shape
+            .fill(UIStyle.accent.opacity(reduceTransparency || strong ? 0.34 : 0.18))
+            .overlay(shape.strokeBorder(ReadableTint(UIStyle.accent).opacity(strong ? 1 : 0.75), lineWidth: strong ? 3 : 2))
+            .background {
+                // The blurred backdrop is decoration; without transparency the tinted fill and edge carry it.
+                if !reduceTransparency { shape.fill(.ultraThinMaterial.opacity(0.55)) }
+            }
     }
 }
 

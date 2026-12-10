@@ -67,6 +67,8 @@ private struct OSDContentView: View {
     let symbol: String
     let title: String
     let value: Double
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(spacing: 14) {
@@ -92,6 +94,15 @@ private struct OSDContentView: View {
             .padding(.horizontal, 14)
         }
         .frame(width: 210, height: 185)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+            if reduceTransparency || contrast == .increased {
+                shape.fill(Color(nsColor: .windowBackgroundColor))
+                    .overlay(shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.55 : 0.22),
+                                                lineWidth: contrast == .increased ? 1.5 : 0.75))
+            } else {
+                shape.fill(.ultraThinMaterial)
+            }
+        }
     }
 }
