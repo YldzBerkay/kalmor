@@ -272,8 +272,10 @@ final class FocusGuard {
         let userTriggeredLaunch = wasJustLaunched && ppid == 1 && (isUserLaunchIntent() || isRecentLeftClick() || didClickNotificationBanner())
         // A browser coming forward shortly after a click / Return is almost always a link the user opened
         // in another app (chat, terminal, editor). Browsers can take 1-3 s to activate, longer than a plain click.
-        let userOpenedLink = BrowserApps.isBrowser(app.bundleIdentifier) && didOpenLinkGesture()
-            && (!wasJustLaunched || ppid == 1)
+        // A browser that another program started and drives (an AI agent's automated Chrome, a test
+        // runner) comes forward when that program says so, however recently the user clicked. Only a
+        // browser macOS itself launched can be one the user is opening a link in.
+        let userOpenedLink = BrowserApps.isBrowser(app.bundleIdentifier) && didOpenLinkGesture() && ppid == 1
         // An app that something other than the user just started (a script, a test runner, an AI agent)
         // cannot be coming forward because of a swipe or a Space shortcut: those go to a Space, not to
         // an app that did not exist a moment ago. Only a click on its own window counts.
@@ -281,6 +283,11 @@ final class FocusGuard {
         let userTriggeredSwitch: Bool
         if startedByScript {
             userTriggeredSwitch = didUserClickApp(pid)
+        } else if ppid != 1 {
+            // Started by another program some time ago and still under its control: guesses from nearby
+            // clicks, keys or swipes say nothing about it. Explicit navigation (⌘Tab, Dock, launcher), a
+            // notification click or a click on its own window still count.
+            userTriggeredSwitch = isUserNavigation() || didClickNotificationBanner() || didUserClickApp(pid)
         } else {
             userTriggeredSwitch = userOpenedLink
                 || isUserNavigation()
@@ -375,7 +382,7 @@ final class FocusGuard {
     }
 
     /// Parent PID via Darwin's `proc_pidinfo(PROC_PIDTBSDINFO)`. Returns 1 for `launchd`-spawned apps.
-    private static func parentPID(of pid: pid_t) -> pid_t {
+    static func parentPID(of pid: pid_t) -> pid_t {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.stride)
         let res = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size)

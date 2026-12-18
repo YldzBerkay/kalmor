@@ -273,7 +273,9 @@ final class ProtectionController: ObservableObject {
             return log(.allowed, "link/button click \(inputDesc)", change, trigger)
         }
         let frontBundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        if !justBlocked, input.didOpenLinkGesture(within: 3.0, at: change.at),
+        // Not a browser another program started and drives (an AI agent's automated Chrome).
+        let browserLaunchedByMacOS = trigger.map { FocusGuard.parentPID(of: $0.pid) == 1 } ?? true
+        if !justBlocked, browserLaunchedByMacOS, input.didOpenLinkGesture(within: 3.0, at: change.at),
            BrowserApps.isBrowser(trigger?.bundleID) || BrowserApps.isBrowser(frontBundle) {
             focusGuard.syncAnchorToFrontmost()
             return log(.allowed, "link opened in browser \(inputDesc)", change, trigger)
