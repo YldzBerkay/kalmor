@@ -2,6 +2,11 @@
 
 All notable changes to Kalmor are documented here.
 
+## [1.0.20] — 2026-12-18
+
+### Fixed
+- **An AI-controlled browser can no longer pull you away.** When an AI agent or test tool drives its own copy of Chrome and brings it forward right after you click or press Return in your own app, Kalmor took that for a link you opened. It let the browser through and, if macOS's own Space switching is turned off, even followed it to its Space. Apps that another program started and controls now come forward as your choice only when you ⌘Tab to them, pick them in the Dock, click their notification or click their window. Links you open in your own browser still work as before.
+
 ## [1.0.19] — 2026-12-10
 
 ### Fixed
