@@ -2,7 +2,7 @@
 
 All notable changes to Kalmor are documented here.
 
-## [Unreleased]
+## [1.0.21] — 2026-12-30
 
 ### Added
 - **Sound in the Displays tab.** A new Sound card sets your Mac's volume, mutes it and switches the output device (speakers, headphones, HDMI). Monitors that accept volume over DDC keep their own slider on their card.
