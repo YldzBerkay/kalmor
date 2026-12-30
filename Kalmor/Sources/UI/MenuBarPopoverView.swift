@@ -68,6 +68,7 @@ struct MenuBarPopoverView: View {
     @ObservedObject private var reminders = ReminderManager.shared
     @ObservedObject private var updater = UpdateChecker.shared
     @ObservedObject private var keyboardLight = KeyboardBacklight.shared
+    @ObservedObject private var audio = SystemAudio.shared
 
     let onOpenSettings: () -> Void
     let onOpenSetup: () -> Void
@@ -617,6 +618,8 @@ struct MenuBarPopoverView: View {
                 }
             }
 
+            soundCard
+
             if keyboardLight.isAvailable {
                 keyboardLightCard
             }
@@ -643,6 +646,67 @@ struct MenuBarPopoverView: View {
                 .controlCenterCard()
             }
         }
+    }
+
+    /// The Mac's own sound output. A monitor's built-in speaker level (DDC) stays on that display's card.
+    private var soundCard: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                Image(systemName: "speaker.wave.2.fill")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.primary.opacity(0.85))
+                Text(L10n.t("Ses", en: "Sound"))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 12)
+                Menu {
+                    Picker(L10n.t("Ses çıkışı", en: "Sound output"), selection: Binding(
+                        get: { audio.currentID },
+                        set: { id in
+                            if let device = audio.outputs.first(where: { $0.id == id }) { audio.selectOutput(device) }
+                        }
+                    )) {
+                        ForEach(audio.outputs) { device in
+                            Label(device.name, systemImage: device.symbol).tag(device.id)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } label: {
+                    Text(audio.currentDevice?.name ?? L10n.t("Çıkış yok", en: "No output"))
+                        .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 210, alignment: .trailing)
+                .disabled(audio.outputs.isEmpty)
+                .help(L10n.t("Ses çıkışını seç", en: "Choose the sound output"))
+            }
+            if audio.canSetVolume {
+                ControlCenterSlider(
+                    icon: audio.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                    iconTint: audio.isMuted ? Color.red : nil,
+                    onIconTap: audio.canMute ? { audio.toggleMute() } : nil,
+                    value: Binding(
+                        get: { audio.isMuted ? 0 : audio.volume },
+                        set: { audio.setVolume($0) }
+                    ),
+                    trailingText: audio.isMuted ? L10n.t("Sessiz", en: "Muted") : "%\(Int((audio.volume * 100).rounded()))"
+                )
+            } else if audio.currentDevice != nil {
+                Text(L10n.t("Bu çıkışın sesi macOS'ten ayarlanamıyor; aygıtın kendi ses ayarını kullan.",
+                            en: "macOS can't change this output's volume; use the device's own volume control."))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .controlCenterCard()
+        .onAppear { audio.start() }
+        .onDisappear { audio.stop() }
     }
 
     private var keyboardLightCard: some View {
